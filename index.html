@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Open Loops</title>
+  <!-- PWA manifest and icon hooks for standalone installation -->
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#0f172a" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
@@ -18,7 +19,7 @@
       --track: #cbd5e1;
       --progress: #0284c7;
       --danger: #dc2626;
-      --radius: 14px;
+      --radius: 11px;
     }
 
     @media (prefers-color-scheme: dark) {
@@ -46,9 +47,9 @@
     }
 
     .app {
-      max-width: 960px;
+      max-width: 1080px;
       margin: 0 auto;
-      padding: 20px 16px 72px;
+      padding: 12px 10px 64px;
     }
 
     header {
@@ -56,13 +57,13 @@
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      margin-bottom: 18px;
+      gap: 8px;
+      margin-bottom: 10px;
     }
 
     h1 {
       margin: 0;
-      font-size: 1.25rem;
+      font-size: 1.05rem;
       font-weight: 700;
       letter-spacing: -0.02em;
     }
@@ -70,7 +71,7 @@
     .controls {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
     }
 
     select, button, input, textarea {
@@ -81,16 +82,16 @@
     select, .ghost-btn {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 8px 12px;
-      font-size: 0.875rem;
+      border-radius: 8px;
+      padding: 6px 9px;
+      font-size: 0.78rem;
       cursor: pointer;
     }
 
     .capture {
       display: flex;
-      gap: 8px;
-      margin-bottom: 20px;
+      gap: 6px;
+      margin-bottom: 12px;
     }
 
     .capture input {
@@ -98,9 +99,9 @@
       min-width: 0;
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 12px 14px;
-      font-size: 0.95rem;
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-size: 0.88rem;
       outline: none;
     }
 
@@ -112,8 +113,9 @@
       background: var(--accent);
       color: #ffffff;
       border: none;
-      border-radius: 12px;
-      padding: 0 16px;
+      border-radius: 10px;
+      padding: 0 13px;
+      font-size: 0.85rem;
       font-weight: 600;
       cursor: pointer;
     }
@@ -122,22 +124,32 @@
       .primary-btn { color: #0b1120; }
     }
 
+    /* Compact 2-column mobile grid so multiple loops stay visible without heavy scrolling */
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-      gap: 14px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    @media (min-width: 680px) {
+      .app { padding: 18px 16px 72px; }
+      .grid {
+        grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+        gap: 10px;
+      }
     }
 
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 14px 16px;
+      padding: 8px 9px 7px;
       cursor: pointer;
       transition: transform 0.25s ease, opacity 0.35s ease, border-color 0.2s ease;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 4px;
+      min-width: 0;
     }
 
     .card:hover {
@@ -151,8 +163,9 @@
     }
 
     .card-title {
-      font-size: 0.95rem;
+      font-size: 0.78rem;
       font-weight: 600;
+      line-height: 1.2;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -160,12 +173,12 @@
 
     .loop-svg {
       width: 100%;
-      height: auto;
+      height: 54px;
       display: block;
     }
 
     .loop-label {
-      font-size: 11px;
+      font-size: 13px;
       font-weight: 700;
       fill: var(--muted);
     }
@@ -174,25 +187,25 @@
       display: flex;
       justify-content: flex-end;
       align-items: center;
-      gap: 6px;
+      gap: 4px;
     }
 
     .imp-label {
-      font-size: 0.72rem;
+      font-size: 0.62rem;
       color: var(--muted);
-      margin-right: 2px;
+      line-height: 1;
     }
 
     .dots {
       display: inline-flex;
-      gap: 4px;
+      gap: 2.5px;
     }
 
     .dot {
-      width: 8px;
-      height: 8px;
+      width: 5.5px;
+      height: 5.5px;
       border-radius: 50%;
-      border: 1.5px solid var(--muted);
+      border: 1.25px solid var(--muted);
       background: transparent;
     }
 
@@ -443,6 +456,7 @@
 
   <script>
     const STORAGE_KEY = 'open_loops_v2';
+    // Single starter open loop per user spec
     const seedLoops = [
       { id: 'lp_1', title: 'Start Something', importance: 4, progress: 0, note: '', status: 'open', updatedAt: Date.now() }
     ];
@@ -467,24 +481,28 @@
     }
 
     function saveLoops() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(loops));
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(loops));
+      } catch (err) {
+        console.error('Failed to save loops:', err);
+      }
     }
 
     function renderLoopSvg(progress, closing = false) {
       const fillRatio = closing ? 1 : Math.max(0, Math.min(1, progress));
       const strokeDash = Math.round(fillRatio * 100);
       return `
-        <svg class="loop-svg" viewBox="0 0 320 120" aria-hidden="true">
-          <text x="160" y="16" text-anchor="middle" class="loop-label">0</text>
-          <text x="18" y="64" text-anchor="middle" class="loop-label">25</text>
-          <text x="160" y="114" text-anchor="middle" class="loop-label">50</text>
-          <text x="302" y="64" text-anchor="middle" class="loop-label">75</text>
-          <rect x="44" y="26" width="232" height="68" rx="34" fill="none" stroke="var(--track)" stroke-width="5" />
-          <rect x="44" y="26" width="232" height="68" rx="34" fill="none"
-                stroke="var(--progress)" stroke-width="5" stroke-linecap="round"
+        <svg class="loop-svg" viewBox="0 0 320 112" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+          <text x="160" y="14" text-anchor="middle" class="loop-label">0</text>
+          <text x="16" y="61" text-anchor="middle" class="loop-label">25</text>
+          <text x="160" y="109" text-anchor="middle" class="loop-label">50</text>
+          <text x="304" y="61" text-anchor="middle" class="loop-label">75</text>
+          <rect x="42" y="23" width="236" height="66" rx="33" fill="none" stroke="var(--track)" stroke-width="6" />
+          <rect x="42" y="23" width="236" height="66" rx="33" fill="none"
+                stroke="var(--progress)" stroke-width="6" stroke-linecap="round"
                 pathLength="100" stroke-dasharray="${strokeDash} 100" />
-          <polyline points="148,20 138,26 148,32" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
-          <polyline points="172,88 182,94 172,100" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+          <polyline points="148,17 137,23 148,29" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+          <polyline points="172,83 183,89 172,95" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
       `;
     }

@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Open Loops</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <style>
+    :root {
+      --bg: #f4f5f7;
+      --surface: #ffffff;
+      --ink: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --accent: #0f172a;
+      --track: #cbd5e1;
+      --progress: #0284c7;
+      --danger: #dc2626;
+      --radius: 14px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1120;
+        --surface: #111827;
+        --ink: #f1f5f9;
+        --muted: #94a3b8;
+        --border: #1e293b;
+        --accent: #38bdf8;
+        --track: #334155;
+        --progress: #38bdf8;
+        --danger: #f87171;
+      }
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      min-height: 100vh;
+    }
+
+    .app {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 20px 16px 72px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    select, button, input, textarea {
+      font: inherit;
+      color: inherit;
+    }
+
+    select, .ghost-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 0.875rem;
+      cursor: pointer;
+    }
+
+    .capture {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+
+    .capture input {
+      flex: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 0.95rem;
+      outline: none;
+    }
+
+    .capture input:focus {
+      border-color: var(--accent);
+    }
+
+    .primary-btn {
+      background: var(--accent);
+      color: #ffffff;
+      border: none;
+      border-radius: 12px;
+      padding: 0 16px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      .primary-btn { color: #0b1120; }
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      cursor: pointer;
+      transition: transform 0.25s ease, opacity 0.35s ease, border-color 0.2s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .card:hover {
+      border-color: var(--accent);
+    }
+
+    .card.closing {
+      opacity: 0;
+      transform: scale(0.94);
+      pointer-events: none;
+    }
+
+    .card-title {
+      font-size: 0.95rem;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .loop-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .loop-label {
+      font-size: 11px;
+      font-weight: 700;
+      fill: var(--muted);
+    }
+
+    .card-footer {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .imp-label {
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-right: 2px;
+    }
+
+    .dots {
+      display: inline-flex;
+      gap: 4px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      border: 1.5px solid var(--muted);
+      background: transparent;
+    }
+
+    .dot.filled {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 48px 16px;
+      font-size: 0.95rem;
+    }
+
+    /* Drawer / Modal */
+    .backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.55);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 40;
+    }
+
+    .backdrop.open { display: flex; }
+
+    .sheet {
+      width: 100%;
+      max-width: 520px;
+      background: var(--surface);
+      border-radius: 20px 20px 0 0;
+      padding: 20px;
+      border-top: 1px solid var(--border);
+      max-height: 88vh;
+      overflow-y: auto;
+    }
+
+    @media (min-width: 640px) {
+      .backdrop { align-items: center; padding: 16px; }
+      .sheet { border-radius: 18px; border: 1px solid var(--border); }
+    }
+
+    .sheet h2 {
+      margin: 0 0 14px;
+      font-size: 1.05rem;
+    }
+
+    .field { margin-bottom: 14px; }
+    .field label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .field input, .field textarea {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.92rem;
+    }
+
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+    }
+
+    .step-btn {
+      padding: 9px 4px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .step-btn.active {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      .step-btn.active { color: #0b1120; }
+    }
+
+    .sheet-actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-top: 16px;
+    }
+
+    .danger-btn {
+      background: transparent;
+      color: var(--danger);
+      border: 1px solid var(--danger);
+      border-radius: 10px;
+      padding: 8px 12px;
+      cursor: pointer;
+    }
+
+    .archive-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin: 12px 0 16px;
+    }
+
+    .archive-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 0.9rem;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: var(--ink);
+      color: var(--surface);
+      padding: 10px 16px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 0.88rem;
+      z-index: 60;
+      opacity: 0;
+      transition: transform 0.25s ease, opacity 0.25s ease;
+    }
+
+    .toast.show {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+    }
+
+    .toast button {
+      background: transparent;
+      border: none;
+      color: #38bdf8;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>Open Loops</h1>
+      <div class="controls">
+        <select id="sortSelect" aria-label="Sort loops">
+          <option value="importance">Sort: Importance</option>
+          <option value="recent">Sort: Recent</option>
+        </select>
+        <button class="ghost-btn" id="openArchiveBtn" type="button">Archive (<span id="archiveCount">0</span>)</button>
+      </div>
+    </header>
+
+    <form class="capture" id="captureForm">
+      <input id="captureInput" type="text" placeholder="Add a one-line open loop..." autocomplete="off" required />
+      <button class="primary-btn" type="submit">Add</button>
+    </form>
+
+    <main class="grid" id="loopsGrid"></main>
+    <div class="empty" id="emptyState" hidden>No open loops. Add one above to clear your head.</div>
+  </div>
+
+  <!-- Edit Loop Drawer -->
+  <div class="backdrop" id="editBackdrop" aria-hidden="true">
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="editTitleHeading">
+      <h2 id="editTitleHeading">Update Loop</h2>
+      <div class="field">
+        <label for="editTitle">One-line loop</label>
+        <input id="editTitle" type="text" />
+      </div>
+      <div class="field">
+        <label>Progress (100% closes into Archive)</label>
+        <div class="steps" id="progressSteps">
+          <button class="step-btn" data-p="0" type="button">0%</button>
+          <button class="step-btn" data-p="0.25" type="button">25%</button>
+          <button class="step-btn" data-p="0.5" type="button">50%</button>
+          <button class="step-btn" data-p="0.75" type="button">75%</button>
+          <button class="step-btn" data-p="1" type="button">Close</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>Importance (1–5)</label>
+        <div class="steps" id="importanceSteps">
+          <button class="step-btn" data-i="1" type="button">1</button>
+          <button class="step-btn" data-i="2" type="button">2</button>
+          <button class="step-btn" data-i="3" type="button">3</button>
+          <button class="step-btn" data-i="4" type="button">4</button>
+          <button class="step-btn" data-i="5" type="button">5</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="editNote">Optional note (hidden on main card)</label>
+        <textarea id="editNote" rows="2"></textarea>
+      </div>
+      <div class="sheet-actions">
+        <button class="danger-btn" id="deleteLoopBtn" type="button">Delete</button>
+        <div style="display:flex;gap:8px;">
+          <button class="ghost-btn" id="cancelEditBtn" type="button">Cancel</button>
+          <button class="primary-btn" id="saveEditBtn" type="button" style="padding:9px 16px;">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Archive Drawer -->
+  <div class="backdrop" id="archiveBackdrop" aria-hidden="true">
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="archiveHeading">
+      <h2 id="archiveHeading">Archive</h2>
+      <div class="archive-list" id="archiveList"></div>
+      <div class="sheet-actions">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="ghost-btn" id="exportJsonBtn" type="button">Export JSON</button>
+          <label class="ghost-btn" style="margin:0;">
+            Import JSON
+            <input id="importJsonInput" type="file" accept="application/json" hidden />
+          </label>
+        </div>
+        <button class="primary-btn" id="closeArchiveBtn" type="button" style="padding:9px 16px;">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite">
+    <span id="toastText">Loop closed</span>
+    <button id="undoBtn" type="button">Undo</button>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'open_loops_v1';
+    const seedLoops = [
+      { id: 'lp_1', title: 'Pay property tax receipt', importance: 4, progress: 0, note: '', status: 'open', updatedAt: Date.now() - 4000 },
+      { id: 'lp_2', title: 'Call Rajesh about contract', importance: 5, progress: 0.25, note: '', status: 'open', updatedAt: Date.now() - 3000 },
+      { id: 'lp_3', title: 'Plan house search budget', importance: 3, progress: 0.5, note: '', status: 'open', updatedAt: Date.now() - 2000 },
+      { id: 'lp_4', title: 'Send electricity bill PDF', importance: 2, progress: 0.75, note: '', status: 'open', updatedAt: Date.now() - 1000 }
+    ];
+
+    let loops = loadLoops();
+    let sortMode = 'importance';
+    let editingId = null;
+    let draftProgress = 0;
+    let draftImportance = 3;
+    let lastClosed = null;
+    let toastTimer = null;
+
+    function loadLoops() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return [...seedLoops];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [...seedLoops];
+      } catch {
+        return [...seedLoops];
+      }
+    }
+
+    function saveLoops() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(loops));
+    }
+
+    function renderLoopSvg(progress, closing = false) {
+      const fillRatio = closing ? 1 : Math.max(0, Math.min(1, progress));
+      const strokeDash = Math.round(fillRatio * 100);
+      return `
+        <svg class="loop-svg" viewBox="0 0 320 120" aria-hidden="true">
+          <text x="160" y="16" text-anchor="middle" class="loop-label">0</text>
+          <text x="18" y="64" text-anchor="middle" class="loop-label">25</text>
+          <text x="160" y="114" text-anchor="middle" class="loop-label">50</text>
+          <text x="302" y="64" text-anchor="middle" class="loop-label">75</text>
+          <rect x="44" y="26" width="232" height="68" rx="34" fill="none" stroke="var(--track)" stroke-width="5" />
+          <rect x="44" y="26" width="232" height="68" rx="34" fill="none"
+                stroke="var(--progress)" stroke-width="5" stroke-linecap="round"
+                pathLength="100" stroke-dasharray="${strokeDash} 100" />
+          <polyline points="148,20 138,26 148,32" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+          <polyline points="172,88 182,94 172,100" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      `;
+    }
+
+    function render() {
+      const openLoops = loops
+        .filter((l) => l.status === 'open')
+        .sort((a, b) =>
+          sortMode === 'recent'
+            ? b.updatedAt - a.updatedAt
+            : b.importance - a.importance || b.updatedAt - a.updatedAt
+        );
+
+      const archivedCount = loops.filter((l) => l.status === 'archived').length;
+      document.getElementById('archiveCount').textContent = archivedCount;
+
+      const grid = document.getElementById('loopsGrid');
+      const empty = document.getElementById('emptyState');
+      empty.hidden = openLoops.length > 0;
+
+      grid.innerHTML = openLoops.map((loop) => {
+        const dots = Array.from({ length: 5 }, (_, idx) =>
+          `<span class="dot ${idx < loop.importance ? 'filled' : ''}"></span>`
+        ).join('');
+        return `
+          <article class="card" data-id="${loop.id}">
+            <div class="card-title">${escapeHtml(loop.title)}</div>
+            ${renderLoopSvg(loop.progress)}
+            <div class="card-footer">
+              <span class="imp-label">importance</span>
+              <span class="dots">${dots}</span>
+            </div>
+          </article>
+        `;
+      }).join('');
+
+      grid.querySelectorAll('.card').forEach((card) => {
+        card.addEventListener('click', () => openEdit(card.dataset.id));
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function openEdit(id) {
+      const loop = loops.find((l) => l.id === id);
+      if (!loop) return;
+      editingId = id;
+      draftProgress = loop.progress;
+      draftImportance = loop.importance;
+      document.getElementById('editTitle').value = loop.title;
+      document.getElementById('editNote').value = loop.note || '';
+      syncStepButtons();
+      document.getElementById('editBackdrop').classList.add('open');
+    }
+
+    function closeEdit() {
+      editingId = null;
+      document.getElementById('editBackdrop').classList.remove('open');
+    }
+
+    function syncStepButtons() {
+      document.querySelectorAll('#progressSteps .step-btn').forEach((btn) => {
+        btn.classList.toggle('active', Number(btn.dataset.p) === draftProgress);
+      });
+      document.querySelectorAll('#importanceSteps .step-btn').forEach((btn) => {
+        btn.classList.toggle('active', Number(btn.dataset.i) === draftImportance);
+      });
+    }
+
+    document.querySelectorAll('#progressSteps .step-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        draftProgress = Number(btn.dataset.p);
+        syncStepButtons();
+      });
+    });
+
+    document.querySelectorAll('#importanceSteps .step-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        draftImportance = Number(btn.dataset.i);
+        syncStepButtons();
+      });
+    });
+
+    document.getElementById('saveEditBtn').addEventListener('click', () => {
+      if (!editingId) return;
+      const loop = loops.find((l) => l.id === editingId);
+      if (!loop) return;
+      const title = document.getElementById('editTitle').value.trim() || loop.title;
+      const note = document.getElementById('editNote').value.trim();
+      const id = loop.id;
+
+      loop.title = title;
+      loop.note = note;
+      loop.importance = draftImportance;
+      loop.progress = draftProgress;
+      loop.updatedAt = Date.now();
+
+      closeEdit();
+
+      if (draftProgress >= 1) {
+        const card = document.querySelector(`.card[data-id="${id}"]`);
+        if (card) {
+          card.classList.add('closing');
+          const svg = card.querySelector('.loop-svg');
+          if (svg) svg.outerHTML = renderLoopSvg(1, true);
+        }
+        setTimeout(() => {
+          const prevStatus = loop.status;
+          const prevProgress = loop.progress;
+          loop.status = 'archived';
+          loop.closedAt = Date.now();
+          lastClosed = { id, prevStatus, prevProgress: 0.75 };
+          saveLoops();
+          render();
+          showToast('Loop closed');
+        }, 420);
+      } else {
+        saveLoops();
+        render();
+      }
+    });
+
+    document.getElementById('deleteLoopBtn').addEventListener('click', () => {
+      if (!editingId) return;
+      loops = loops.filter((l) => l.id !== editingId);
+      saveLoops();
+      closeEdit();
+      render();
+    });
+
+    document.getElementById('cancelEditBtn').addEventListener('click', closeEdit);
+    document.getElementById('editBackdrop').addEventListener('click', (e) => {
+      if (e.target.id === 'editBackdrop') closeEdit();
+    });
+
+    document.getElementById('captureForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('captureInput');
+      const title = input.value.trim();
+      if (!title) return;
+      loops.unshift({
+        id: 'lp_' + Date.now().toString(36),
+        title,
+        importance: 3,
+        progress: 0,
+        note: '',
+        status: 'open',
+        updatedAt: Date.now()
+      });
+      input.value = '';
+      saveLoops();
+      render();
+    });
+
+    document.getElementById('sortSelect').addEventListener('change', (e) => {
+      sortMode = e.target.value;
+      render();
+    });
+
+    // Archive
+    function openArchive() {
+      const archived = loops.filter((l) => l.status === 'archived');
+      const list = document.getElementById('archiveList');
+      list.innerHTML = archived.length
+        ? archived.map((l) => `
+            <div class="archive-item">
+              <span>${escapeHtml(l.title)}</span>
+              <button class="ghost-btn" data-reopen="${l.id}" type="button">Reopen</button>
+            </div>
+          `).join('')
+        : '<div class="empty" style="padding:18px 0;">No closed loops yet.</div>';
+
+      list.querySelectorAll('[data-reopen]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const item = loops.find((l) => l.id === btn.dataset.reopen);
+          if (item) {
+            item.status = 'open';
+            item.progress = 0.75;
+            item.updatedAt = Date.now();
+            saveLoops();
+            openArchive();
+            render();
+          }
+        });
+      });
+
+      document.getElementById('archiveBackdrop').classList.add('open');
+    }
+
+    document.getElementById('openArchiveBtn').addEventListener('click', openArchive);
+    document.getElementById('closeArchiveBtn').addEventListener('click', () => {
+      document.getElementById('archiveBackdrop').classList.remove('open');
+    });
+    document.getElementById('archiveBackdrop').addEventListener('click', (e) => {
+      if (e.target.id === 'archiveBackdrop') {
+        document.getElementById('archiveBackdrop').classList.remove('open');
+      }
+    });
+
+    // Export / Import JSON
+    document.getElementById('exportJsonBtn').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(loops, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'open-loops-backup.json';
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById('importJsonInput').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(String(reader.result));
+          if (Array.isArray(data)) {
+            loops = data;
+            saveLoops();
+            render();
+            openArchive();
+          }
+        } catch {}
+      };
+      reader.readAsText(file);
+    });
+
+    // Toast + Undo
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toastText').textContent = msg;
+      toast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove('show'), 4000);
+    }
+
+    document.getElementById('undoBtn').addEventListener('click', () => {
+      if (!lastClosed) return;
+      const item = loops.find((l) => l.id === lastClosed.id);
+      if (item) {
+        item.status = lastClosed.prevStatus;
+        item.progress = lastClosed.prevProgress;
+        item.updatedAt = Date.now();
+        saveLoops();
+        render();
+      }
+      lastClosed = null;
+      document.getElementById('toast').classList.remove('show');
+    });
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+    render();
+  </script>
+</body>
+</html>

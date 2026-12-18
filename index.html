@@ -95,6 +95,7 @@
 
     .capture input {
       flex: 1;
+      min-width: 0;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 12px;
@@ -367,6 +368,7 @@
 
     <form class="capture" id="captureForm">
       <input id="captureInput" type="text" placeholder="Add a one-line open loop..." autocomplete="off" required />
+      <button class="ghost-btn" id="voiceBtn" type="button" aria-label="Voice input">Mic</button>
       <button class="primary-btn" type="submit">Add</button>
     </form>
 
@@ -579,6 +581,8 @@
       const title = document.getElementById('editTitle').value.trim() || loop.title;
       const note = document.getElementById('editNote').value.trim();
       const id = loop.id;
+      const prevStatus = loop.status;
+      const prevProgress = loop.progress;
 
       loop.title = title;
       loop.note = note;
@@ -596,14 +600,12 @@
           if (svg) svg.outerHTML = renderLoopSvg(1, true);
         }
         setTimeout(() => {
-          const prevStatus = loop.status;
-          const prevProgress = loop.progress;
           loop.status = 'archived';
           loop.closedAt = Date.now();
-          lastClosed = { id, prevStatus, prevProgress: 0.75 };
+          lastClosed = { id, prevStatus, prevProgress };
           saveLoops();
           render();
-          showToast('Loop closed');
+          showToast('Loop closed', true);
         }, 420);
       } else {
         saveLoops();
@@ -643,6 +645,44 @@
       render();
     });
 
+    // Voice input (Web Speech API)
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const voiceBtn = document.getElementById('voiceBtn');
+    const captureInput = document.getElementById('captureInput');
+
+    if (!SpeechRecognition) {
+      voiceBtn.hidden = true;
+    } else {
+      const recognition = new SpeechRecognition();
+      recognition.lang = navigator.language || 'en-IN';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+
+      voiceBtn.addEventListener('click', () => {
+        try {
+          voiceBtn.textContent = 'Listening...';
+          recognition.start();
+        } catch {}
+      });
+
+      recognition.addEventListener('result', (event) => {
+        const transcript = event.results?.[0]?.[0]?.transcript?.trim();
+        if (transcript) {
+          captureInput.value = transcript;
+          captureInput.focus();
+        }
+      });
+
+      recognition.addEventListener('end', () => {
+        voiceBtn.textContent = 'Mic';
+      });
+
+      recognition.addEventListener('error', () => {
+        voiceBtn.textContent = 'Mic';
+        showToast('Voice input unavailable', false);
+      });
+    }
+
     document.getElementById('sortSelect').addEventListener('change', (e) => {
       sortMode = e.target.value;
       render();
@@ -666,7 +706,7 @@
           const item = loops.find((l) => l.id === btn.dataset.reopen);
           if (item) {
             item.status = 'open';
-            item.progress = 0.75;
+            item.progress = item.progress >= 1 ? 0.75 : item.progress;
             item.updatedAt = Date.now();
             saveLoops();
             openArchive();
@@ -700,27 +740,40 @@
     });
 
     document.getElementById('importJsonInput').addEventListener('change', (e) => {
-      const file = e.target.files?.[0];
+      const input = e.target;
+      const file = input.files?.[0];
       if (!file) return;
       const reader = new FileReader();
       reader.onload = () => {
         try {
           const data = JSON.parse(String(reader.result));
-          if (Array.isArray(data)) {
-            loops = data;
-            saveLoops();
-            render();
-            openArchive();
+          const valid = Array.isArray(data) && data.every(
+            (item) => item && typeof item.title === 'string' && (item.status === 'open' || item.status === 'archived')
+          );
+          if (!valid) {
+            showToast('Invalid backup file', false);
+            return;
           }
-        } catch {}
+          loops = data;
+          saveLoops();
+          render();
+          openArchive();
+          showToast('Backup imported', false);
+        } catch {
+          showToast('Could not read JSON file', false);
+        } finally {
+          input.value = '';
+        }
       };
       reader.readAsText(file);
     });
 
     // Toast + Undo
-    function showToast(msg) {
+    function showToast(msg, showUndo = true) {
       const toast = document.getElementById('toast');
+      const undoBtn = document.getElementById('undoBtn');
       document.getElementById('toastText').textContent = msg;
+      undoBtn.hidden = !showUndo;
       toast.classList.add('show');
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => toast.classList.remove('show'), 4000);

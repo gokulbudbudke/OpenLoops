@@ -335,18 +335,24 @@
         </button>
       </div>
 
-      <!-- Signed-out View: Magic Link Sign-In -->
+      <!-- Signed-out View: Email + Password Sign-In / Sign-Up -->
       <div id="authSignedOutBox" class="surface-subtle p-4 rounded-2xl border space-y-3">
-        <label for="authEmailInput" class="block text-xs font-bold text-muted uppercase tracking-wide">Sign in with Email Link</label>
-        <div class="flex flex-col sm:flex-row gap-2">
-          <input id="authEmailInput" type="email" placeholder="you@example.com"
-            class="surface-input flex-1 min-h-[46px] px-4 rounded-xl border-2 focus:border-teal-600 focus:outline-none text-sm font-medium" />
-          <button id="btnSendMagicLink" type="button"
-            class="min-h-[46px] px-4 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-bold text-sm shrink-0">
-            Send Link
+        <label for="authEmailInput" class="block text-xs font-bold text-muted uppercase tracking-wide">Sign in or Create Account</label>
+        <input id="authEmailInput" type="email" placeholder="you@example.com" autocomplete="email"
+          class="surface-input w-full min-h-[46px] px-4 rounded-xl border-2 focus:border-teal-600 focus:outline-none text-sm font-medium" />
+        <input id="authPasswordInput" type="password" placeholder="Password (min 6 chars)" autocomplete="current-password"
+          class="surface-input w-full min-h-[46px] px-4 rounded-xl border-2 focus:border-teal-600 focus:outline-none text-sm font-medium" />
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btnSignInPassword" type="button"
+            class="min-h-[46px] px-4 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-bold text-sm">
+            Sign In
+          </button>
+          <button id="btnSignUpPassword" type="button"
+            class="btn-ghost min-h-[46px] px-4 rounded-xl border-2 font-bold text-sm">
+            Create Account
           </button>
         </div>
-        <p id="authFeedback" class="text-xs text-muted"></p>
+        <p id="authFeedback" class="text-xs text-muted" aria-live="polite"></p>
       </div>
 
       <!-- Signed-in View: Sync + Agent Key Minting -->
@@ -794,26 +800,53 @@
         });
       }
 
-      async function sendMagicLink() {
-        const input = document.getElementById('authEmailInput');
+      async function handlePasswordAuth(mode) {
+        const emailInput = document.getElementById('authEmailInput');
+        const passwordInput = document.getElementById('authPasswordInput');
         const feedback = document.getElementById('authFeedback');
-        const email = input.value.trim();
+        const signInBtn = document.getElementById('btnSignInPassword');
+        const signUpBtn = document.getElementById('btnSignUpPassword');
+
+        const email = emailInput.value.trim();
+        const password = passwordInput.value;
+
         if (!sb) {
           feedback.textContent = 'Set SUPABASE_PUBLISHABLE_KEY in index.html first.';
           return;
         }
-        if (!email) {
-          feedback.textContent = 'Enter your email address.';
+        if (!email || !password) {
+          feedback.textContent = 'Enter both email and password.';
           return;
         }
-        feedback.textContent = 'Sending magic link…';
-        const { error } = await sb.auth.signInWithOtp({
-          email,
-          options: { emailRedirectTo: window.location.origin + window.location.pathname }
-        });
-        feedback.textContent = error
-          ? `Error: ${error.message}`
-          : 'Check your inbox and tap the sign-in link to return here.';
+
+        signInBtn.disabled = true;
+        signUpBtn.disabled = true;
+        feedback.textContent = mode === 'signup' ? 'Creating account…' : 'Signing in…';
+
+        try {
+          const { data, error } = mode === 'signup'
+            ? await sb.auth.signUp({ email, password })
+            : await sb.auth.signInWithPassword({ email, password });
+
+          if (error) {
+            feedback.textContent = `Error: ${error.message}`;
+            return;
+          }
+
+          if (!data.session) {
+            feedback.textContent = 'Account created. Confirm your email if confirmation is enabled in Supabase.';
+            return;
+          }
+
+          passwordInput.value = '';
+          feedback.textContent = `Signed in as ${data.user.email}`;
+          currentUser = data.user;
+          updateSyncUi();
+          showToast('Signed in');
+        } finally {
+          signInBtn.disabled = false;
+          signUpBtn.disabled = false;
+        }
       }
 
       async function signOut() {
@@ -1665,7 +1698,8 @@
         document.getElementById('btnCloseSyncModal').addEventListener('click', () => {
           document.getElementById('syncModal').classList.add('hidden');
         });
-        document.getElementById('btnSendMagicLink').addEventListener('click', sendMagicLink);
+        document.getElementById('btnSignInPassword').addEventListener('click', () => handlePasswordAuth('signin'));
+        document.getElementById('btnSignUpPassword').addEventListener('click', () => handlePasswordAuth('signup'));
         document.getElementById('btnSignOut').addEventListener('click', signOut);
         document.getElementById('btnSyncNow').addEventListener('click', () => syncWithCloud(false));
         document.getElementById('btnMintToken').addEventListener('click', mintAgentToken);

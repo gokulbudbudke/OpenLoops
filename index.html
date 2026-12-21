@@ -2,15 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#F7F7F5" />
-  <meta name="description" content="Open Loops — calm, high-contrast PWA to offload and track open decisions with folders and standalone loops." />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="Open Loops" />
-  <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Open Loops</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#F7F7F5" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -20,12 +16,55 @@
     :root {
       --bg: #F7F7F5;
       --surface: #FFFFFF;
+      --surface-subtle: #F4F4F5;
+      --folder-bg: rgba(244, 244, 245, 0.92);
+      --folder-hover: rgba(228, 228, 231, 0.85);
+      --folder-border: #D4D4D8;
       --ink: #18181B;
       --muted: #52525B;
       --border: #E4E4E7;
+      --input-bg: #FAFAFA;
+      --input-border: #D4D4D8;
       --accent: #0F766E;
+      --accent-hover: #115E59;
       --accent-soft: #CCFBF1;
+      --accent-text: #115E59;
+      --track: #E4E4E7;
+      --track-mini: #D4D4D8;
+      --dot-empty: #E4E4E7;
+      --badge-bg: #18181B;
+      --badge-ink: #FFFFFF;
       --danger: #B91C1C;
+      --drop-bg: #F0FDFA;
+      --toast-bg: #18181B;
+      --toast-ink: #FFFFFF;
+    }
+
+    [data-theme="dark"] {
+      --bg: #0E0F12;
+      --surface: #181A1F;
+      --surface-subtle: #22252C;
+      --folder-bg: #1E2128;
+      --folder-hover: #262A33;
+      --folder-border: #323744;
+      --ink: #F4F4F5;
+      --muted: #A1A1AA;
+      --border: #2C303A;
+      --input-bg: #111317;
+      --input-border: #343946;
+      --accent: #14B8A6;
+      --accent-hover: #0D9488;
+      --accent-soft: rgba(20, 184, 166, 0.16);
+      --accent-text: #5EEAD4;
+      --track: #2D323E;
+      --track-mini: #363C4A;
+      --dot-empty: #323744;
+      --badge-bg: #F4F4F5;
+      --badge-ink: #111317;
+      --danger: #EF4444;
+      --drop-bg: #132826;
+      --toast-bg: #F4F4F5;
+      --toast-ink: #111317;
     }
 
     html, body {
@@ -34,6 +73,76 @@
       color: var(--ink);
       -webkit-tap-highlight-color: transparent;
       overscroll-behavior-y: contain;
+      transition: background-color 200ms ease, color 200ms ease;
+    }
+
+    /* Compact 2-column (2x2) mobile grid */
+    .compact-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (min-width: 640px) {
+      .compact-grid {
+        gap: 14px;
+      }
+    }
+
+    /* Theme-aware surfaces & controls */
+    .surface-card {
+      background-color: var(--surface);
+      border-color: var(--border);
+      color: var(--ink);
+    }
+    .surface-card:hover {
+      background-color: var(--surface-subtle);
+    }
+    .surface-folder {
+      background-color: var(--folder-bg);
+      border-color: var(--folder-border);
+      color: var(--ink);
+    }
+    .surface-folder:hover {
+      background-color: var(--folder-hover);
+    }
+    .surface-panel {
+      background-color: var(--surface);
+      border-color: var(--border);
+      color: var(--ink);
+    }
+    .surface-subtle {
+      background-color: var(--surface-subtle);
+      border-color: var(--border);
+      color: var(--ink);
+    }
+    .surface-input {
+      background-color: var(--input-bg);
+      border-color: var(--input-border);
+      color: var(--ink);
+    }
+    .surface-input::placeholder {
+      color: var(--muted);
+    }
+    .text-primary { color: var(--ink); }
+    .text-muted { color: var(--muted); }
+    .text-accent { color: var(--accent-text); }
+    .badge-solid {
+      background-color: var(--badge-bg);
+      color: var(--badge-ink);
+    }
+    .btn-ghost {
+      background-color: var(--surface);
+      border-color: var(--border);
+      color: var(--ink);
+    }
+    .btn-ghost:hover {
+      background-color: var(--surface-subtle);
+    }
+    .line-clamp-2 {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
     }
 
     /* Smooth SVG progress ring transition */
@@ -70,7 +179,7 @@
       appearance: none;
       width: 100%;
       height: 12px;
-      background: #E4E4E7;
+      background: var(--track);
       border-radius: 9999px;
       outline: none;
     }
@@ -80,18 +189,18 @@
       width: 30px;
       height: 30px;
       border-radius: 50%;
-      background: #0F766E;
-      border: 3px solid #FFFFFF;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+      background: var(--accent);
+      border: 3px solid var(--surface);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
       cursor: pointer;
     }
     input[type="range"]::-moz-range-thumb {
       width: 30px;
       height: 30px;
       border-radius: 50%;
-      background: #0F766E;
-      border: 3px solid #FFFFFF;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+      background: var(--accent);
+      border: 3px solid var(--surface);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
       cursor: pointer;
     }
 
@@ -113,50 +222,64 @@
       z-index: 100;
       pointer-events: none;
       transform: translate(-50%, -50%) scale(1.04);
-      box-shadow: 0 22px 45px rgba(24, 24, 27, 0.24), 0 8px 18px rgba(15, 118, 110, 0.16);
-      border-color: #0F766E !important;
+      box-shadow: 0 22px 45px rgba(0, 0, 0, 0.3), 0 8px 18px rgba(15, 118, 110, 0.2);
+      border-color: var(--accent) !important;
       opacity: 0.96;
       will-change: left, top;
     }
     .drop-target-active {
-      border-color: #0F766E !important;
-      box-shadow: 0 0 0 4px rgba(15, 118, 110, 0.28), 0 12px 28px rgba(15, 118, 110, 0.18) !important;
+      border-color: var(--accent) !important;
+      box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.35), 0 12px 24px rgba(15, 118, 110, 0.2) !important;
       transform: scale(1.03) !important;
-      background-color: #F0FDFA !important;
+      background-color: var(--drop-bg) !important;
     }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
 
   <!-- Main App Shell -->
-  <div id="app" class="w-full max-w-3xl mx-auto px-4 sm:px-6 pt-5 pb-24 flex-1 flex flex-col">
+  <div id="app" class="w-full max-w-3xl mx-auto px-3 sm:px-6 pt-4 pb-24 flex-1 flex flex-col">
 
-    <!-- Top Header: Clear, labeled high-contrast actions -->
-    <header class="mb-6">
-      <div class="flex items-baseline justify-between gap-2 mb-4">
-        <div>
-          <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-900">Open Loops</h1>
-          <p id="statusSummary" class="text-sm sm:text-base font-medium text-zinc-600 mt-0.5">Loading…</p>
+    <!-- Top Header: Clear, labeled high-contrast actions + Theme toggle -->
+    <header class="mb-4">
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <div class="min-w-0">
+          <h1 class="text-xl sm:text-3xl font-extrabold tracking-tight text-primary">Open Loops</h1>
+          <p id="statusSummary" class="text-xs sm:text-sm font-medium text-muted mt-0.5">Loading…</p>
         </div>
+
+        <!-- Accessible Light / Dark Mode Toggle -->
+        <button id="btnThemeToggle" type="button" aria-label="Switch to dark mode"
+          class="btn-ghost min-h-[42px] px-3 py-2 rounded-2xl border-2 font-semibold text-xs sm:text-sm shadow-sm flex items-center gap-1.5 shrink-0 transition active:scale-[0.97]">
+          <svg id="themeIconSun" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/>
+            <path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>
+          </svg>
+          <svg id="themeIconMoon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+          </svg>
+          <span id="themeToggleLabel">Dark</span>
+        </button>
       </div>
 
-      <!-- Clearly labeled buttons with tall tap targets -->
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+      <!-- Clearly labeled buttons with comfortable tap targets -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <button id="btnNewLoop" type="button"
-          class="min-h-[50px] px-4 py-3 rounded-2xl bg-teal-700 hover:bg-teal-800 active:scale-[0.98] text-white font-semibold text-base shadow-sm flex items-center justify-center gap-2 transition">
-          <span class="text-xl leading-none font-bold">+</span>
+          class="min-h-[44px] px-3 py-2 rounded-2xl bg-teal-700 hover:bg-teal-800 active:scale-[0.98] text-white font-semibold text-sm sm:text-base shadow-sm flex items-center justify-center gap-1.5 transition">
+          <span class="text-lg leading-none font-bold">+</span>
           <span>New Loop</span>
         </button>
 
         <button id="btnNewFolder" type="button"
-          class="min-h-[50px] px-4 py-3 rounded-2xl bg-white hover:bg-zinc-50 active:scale-[0.98] text-zinc-900 border-2 border-zinc-200 font-semibold text-base shadow-sm flex items-center justify-center gap-2 transition">
-          <span class="text-xl leading-none font-bold">+</span>
+          class="btn-ghost min-h-[44px] px-3 py-2 rounded-2xl active:scale-[0.98] border-2 font-semibold text-sm sm:text-base shadow-sm flex items-center justify-center gap-1.5 transition">
+          <span class="text-lg leading-none font-bold">+</span>
           <span>Folder</span>
         </button>
 
         <button id="btnMic" type="button"
-          class="min-h-[50px] px-4 py-3 rounded-2xl bg-white hover:bg-zinc-50 active:scale-[0.98] text-zinc-900 border-2 border-zinc-200 font-semibold text-base shadow-sm flex items-center justify-center gap-2 transition">
-          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          class="btn-ghost min-h-[44px] px-3 py-2 rounded-2xl active:scale-[0.98] border-2 font-semibold text-sm sm:text-base shadow-sm flex items-center justify-center gap-1.5 transition">
+          <svg class="w-4 h-4 sm:w-5 sm:h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
             <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
             <line x1="12" y1="19" x2="12" y2="22"/>
@@ -165,23 +288,23 @@
         </button>
 
         <button id="btnArchive" type="button"
-          class="min-h-[50px] px-4 py-3 rounded-2xl bg-white hover:bg-zinc-50 active:scale-[0.98] text-zinc-900 border-2 border-zinc-200 font-semibold text-base shadow-sm flex items-center justify-center gap-2 transition">
+          class="btn-ghost min-h-[44px] px-3 py-2 rounded-2xl active:scale-[0.98] border-2 font-semibold text-sm sm:text-base shadow-sm flex items-center justify-center gap-1.5 transition">
           <span>Archive</span>
-          <span id="archiveCountBadge" class="inline-flex items-center justify-center min-w-[24px] h-6 px-1.5 rounded-full bg-zinc-200 text-zinc-800 text-xs font-bold">0</span>
+          <span id="archiveCountBadge" class="surface-subtle inline-flex items-center justify-center min-w-[22px] h-5 px-1.5 rounded-full text-xs font-bold border">0</span>
         </button>
       </div>
     </header>
 
-    <!-- Main Home Grid: Coexisting Folder Tiles & Standalone Loops -->
+    <!-- Main Home Grid: Compact 2-Column (2x2) Coexisting Folder Tiles & Standalone Loops -->
     <main class="flex-1">
-      <div id="homeGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div id="homeGrid" class="compact-grid">
         <!-- Rendered dynamically by JS -->
       </div>
 
       <!-- Empty State -->
-      <div id="emptyState" class="hidden text-center py-16 px-6 bg-white rounded-3xl border-2 border-dashed border-zinc-300 mt-4">
-        <p class="text-xl font-bold text-zinc-800">All loops are closed</p>
-        <p class="text-base text-zinc-600 mt-2">Tap <strong>+ New Loop</strong> or <strong>Mic</strong> whenever something opens up.</p>
+      <div id="emptyState" class="surface-panel hidden text-center py-12 px-5 rounded-3xl border-2 border-dashed mt-3">
+        <p class="text-lg font-bold text-primary">All loops are closed</p>
+        <p class="text-sm text-muted mt-1.5">Tap <strong>+ New Loop</strong> or <strong>Mic</strong> whenever something opens up.</p>
       </div>
     </main>
   </div>
@@ -189,47 +312,47 @@
   <!-- ===================================================================== -->
   <!-- EXPANDED FOLDER OVERLAY (Shows only loops inside the selected folder) -->
   <!-- ===================================================================== -->
-  <div id="folderOverlay" class="hidden fixed inset-0 z-40 bg-[#F7F7F5] overflow-y-auto">
-    <div class="w-full max-w-3xl mx-auto px-4 sm:px-6 pt-5 pb-24">
+  <div id="folderOverlay" class="hidden fixed inset-0 z-40 overflow-y-auto" style="background-color: var(--bg);">
+    <div class="w-full max-w-3xl mx-auto px-3 sm:px-6 pt-4 pb-24">
       <!-- Prominent Back button + folder actions -->
-      <div class="flex items-center justify-between gap-3 mb-5">
+      <div class="flex items-center justify-between gap-2 mb-4">
         <button id="btnFolderBack" type="button"
-          class="min-h-[52px] px-5 py-3 rounded-2xl bg-zinc-900 hover:bg-zinc-800 active:scale-[0.98] text-white font-bold text-base sm:text-lg shadow-sm flex items-center gap-2 transition">
+          class="badge-solid min-h-[46px] px-4 py-2.5 rounded-2xl active:scale-[0.98] font-bold text-sm sm:text-base shadow-sm flex items-center gap-1.5 transition">
           <span aria-hidden="true">←</span>
           <span>Back</span>
         </button>
 
         <div class="flex items-center gap-2">
           <button id="btnRenameFolder" type="button"
-            class="min-h-[48px] px-4 py-2 rounded-2xl bg-white hover:bg-zinc-50 border-2 border-zinc-200 text-zinc-900 font-semibold text-sm sm:text-base">
+            class="btn-ghost min-h-[44px] px-3.5 py-2 rounded-2xl border-2 font-semibold text-xs sm:text-sm">
             Rename
           </button>
           <button id="btnDeleteFolder" type="button"
-            class="min-h-[48px] px-4 py-2 rounded-2xl bg-white hover:bg-red-50 border-2 border-red-200 text-red-700 font-semibold text-sm sm:text-base">
+            class="min-h-[44px] px-3.5 py-2 rounded-2xl border-2 border-red-400/50 text-red-600 dark:text-red-400 font-semibold text-xs sm:text-sm" style="background-color: var(--surface);">
             Delete
           </button>
         </div>
       </div>
 
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5 bg-white p-5 rounded-3xl border border-zinc-200 shadow-sm">
+      <div class="surface-panel flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 p-4 rounded-3xl border shadow-sm">
         <div>
-          <h2 id="folderOverlayTitle" class="text-2xl sm:text-3xl font-extrabold text-zinc-900">Folder</h2>
-          <p id="folderOverlayCount" class="text-base font-medium text-zinc-600 mt-0.5">0 loops</p>
+          <h2 id="folderOverlayTitle" class="text-xl sm:text-2xl font-extrabold text-primary">Folder</h2>
+          <p id="folderOverlayCount" class="text-sm font-medium text-muted mt-0.5">0 loops</p>
         </div>
         <button id="btnAddLoopInFolder" type="button"
-          class="min-h-[50px] px-5 py-3 rounded-2xl bg-teal-700 hover:bg-teal-800 active:scale-[0.98] text-white font-semibold text-base shadow-sm flex items-center justify-center gap-2">
-          <span class="text-xl leading-none font-bold">+</span>
+          class="min-h-[44px] px-4 py-2.5 rounded-2xl bg-teal-700 hover:bg-teal-800 active:scale-[0.98] text-white font-semibold text-sm sm:text-base shadow-sm flex items-center justify-center gap-1.5">
+          <span class="text-lg leading-none font-bold">+</span>
           <span>Add loop here</span>
         </button>
       </div>
 
-      <div id="folderLoopsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div id="folderLoopsGrid" class="compact-grid">
         <!-- Loops in this folder -->
       </div>
 
-      <div id="folderEmptyState" class="hidden text-center py-14 px-6 bg-white rounded-3xl border-2 border-dashed border-zinc-300 mt-4">
-        <p class="text-lg font-bold text-zinc-800">This folder is empty</p>
-        <p class="text-base text-zinc-600 mt-1">Tap <strong>+ Add loop here</strong> to create one inside.</p>
+      <div id="folderEmptyState" class="surface-panel hidden text-center py-12 px-5 rounded-3xl border-2 border-dashed mt-3">
+        <p class="text-base font-bold text-primary">This folder is empty</p>
+        <p class="text-sm text-muted mt-1">Tap <strong>+ Add loop here</strong> to create one inside.</p>
       </div>
     </div>
   </div>
@@ -237,75 +360,75 @@
   <!-- ===================================================================== -->
   <!-- LOOP EDIT / DETAIL MODAL                                              -->
   <!-- ===================================================================== -->
-  <div id="loopModal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 p-0 sm:p-4">
-    <div class="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-zinc-200 max-h-[92vh] overflow-y-auto p-5 sm:p-6">
-      <div class="flex items-center justify-between gap-3 mb-4">
-        <h2 id="loopModalHeading" class="text-xl sm:text-2xl font-extrabold text-zinc-900">Edit Loop</h2>
+  <div id="loopModal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 p-0 sm:p-4">
+    <div class="surface-panel w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl border max-h-[92vh] overflow-y-auto p-5 sm:p-6">
+      <div class="flex items-center justify-between gap-3 mb-3">
+        <h2 id="loopModalHeading" class="text-xl sm:text-2xl font-extrabold text-primary">Edit Loop</h2>
         <button id="btnCloseLoopModal" type="button"
-          class="min-h-[44px] px-4 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 font-semibold text-base">
+          class="surface-subtle min-h-[40px] px-4 rounded-xl border font-semibold text-sm">
           Cancel
         </button>
       </div>
 
       <!-- Large Live Elliptical Preview -->
       <div class="flex justify-center my-2">
-        <div id="modalSvgPreview" class="w-56 h-24"></div>
+        <div id="modalSvgPreview" class="w-52 h-24"></div>
       </div>
 
       <!-- Title Input -->
-      <div class="mt-4">
-        <label for="loopTitleInput" class="block text-sm font-bold text-zinc-700 mb-1.5 uppercase tracking-wide">Loop Title</label>
+      <div class="mt-3">
+        <label for="loopTitleInput" class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wide">Loop Title</label>
         <input id="loopTitleInput" type="text" maxlength="80" placeholder="e.g., Pay property tax"
-          class="w-full min-h-[52px] px-4 rounded-2xl border-2 border-zinc-300 focus:border-teal-700 focus:outline-none text-lg font-medium text-zinc-900 bg-zinc-50" />
+          class="surface-input w-full min-h-[48px] px-4 rounded-2xl border-2 focus:border-teal-600 focus:outline-none text-base font-medium" />
       </div>
 
       <!-- Progress Slider + Big Easy Preset Buttons -->
-      <div class="mt-6">
+      <div class="mt-5">
         <div class="flex items-center justify-between mb-2">
-          <label for="loopProgressSlider" class="text-sm font-bold text-zinc-700 uppercase tracking-wide">Progress</label>
-          <span id="loopProgressLabel" class="text-2xl font-extrabold text-teal-800">0%</span>
+          <label for="loopProgressSlider" class="text-xs font-bold text-muted uppercase tracking-wide">Progress</label>
+          <span id="loopProgressLabel" class="text-2xl font-extrabold text-accent">0%</span>
         </div>
         <input id="loopProgressSlider" type="range" min="0" max="100" step="5" value="0" />
         <div class="grid grid-cols-5 gap-2 mt-3">
-          <button type="button" data-prog="0" class="prog-preset min-h-[46px] rounded-xl border-2 border-zinc-200 bg-zinc-50 hover:bg-zinc-100 font-bold text-sm sm:text-base text-zinc-900">0%</button>
-          <button type="button" data-prog="25" class="prog-preset min-h-[46px] rounded-xl border-2 border-zinc-200 bg-zinc-50 hover:bg-zinc-100 font-bold text-sm sm:text-base text-zinc-900">25%</button>
-          <button type="button" data-prog="50" class="prog-preset min-h-[46px] rounded-xl border-2 border-zinc-200 bg-zinc-50 hover:bg-zinc-100 font-bold text-sm sm:text-base text-zinc-900">50%</button>
-          <button type="button" data-prog="75" class="prog-preset min-h-[46px] rounded-xl border-2 border-zinc-200 bg-zinc-50 hover:bg-zinc-100 font-bold text-sm sm:text-base text-zinc-900">75%</button>
-          <button type="button" data-prog="100" class="prog-preset min-h-[46px] rounded-xl border-2 border-teal-700 bg-teal-50 hover:bg-teal-100 font-bold text-sm sm:text-base text-teal-900">100%</button>
+          <button type="button" data-prog="0" class="prog-preset surface-subtle min-h-[42px] rounded-xl border-2 font-bold text-xs sm:text-sm">0%</button>
+          <button type="button" data-prog="25" class="prog-preset surface-subtle min-h-[42px] rounded-xl border-2 font-bold text-xs sm:text-sm">25%</button>
+          <button type="button" data-prog="50" class="prog-preset surface-subtle min-h-[42px] rounded-xl border-2 font-bold text-xs sm:text-sm">50%</button>
+          <button type="button" data-prog="75" class="prog-preset surface-subtle min-h-[42px] rounded-xl border-2 font-bold text-xs sm:text-sm">75%</button>
+          <button type="button" data-prog="100" class="prog-preset min-h-[42px] rounded-xl border-2 border-teal-600 font-bold text-xs sm:text-sm text-accent" style="background-color: var(--accent-soft);">100%</button>
         </div>
       </div>
 
       <!-- Importance Selector (1 to 5 Dots) -->
-      <div class="mt-6">
-        <span class="block text-sm font-bold text-zinc-700 mb-2 uppercase tracking-wide">Importance</span>
+      <div class="mt-5">
+        <span class="block text-xs font-bold text-muted mb-2 uppercase tracking-wide">Importance</span>
         <div id="importancePicker" class="grid grid-cols-5 gap-2">
           <!-- Buttons 1–5 rendered via JS -->
         </div>
       </div>
 
       <!-- Folder Assignment -->
-      <div class="mt-6">
-        <label for="loopFolderSelect" class="block text-sm font-bold text-zinc-700 mb-1.5 uppercase tracking-wide">Folder</label>
+      <div class="mt-5">
+        <label for="loopFolderSelect" class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wide">Folder</label>
         <select id="loopFolderSelect"
-          class="w-full min-h-[52px] px-4 rounded-2xl border-2 border-zinc-300 focus:border-teal-700 focus:outline-none text-base font-medium text-zinc-900 bg-zinc-50">
+          class="surface-input w-full min-h-[48px] px-4 rounded-2xl border-2 focus:border-teal-600 focus:outline-none text-sm font-medium">
           <!-- Populated dynamically -->
         </select>
       </div>
 
       <!-- Modal Action Buttons -->
-      <div class="mt-7 flex flex-col gap-3">
+      <div class="mt-6 flex flex-col gap-2.5">
         <button id="btnSaveLoop" type="button"
-          class="w-full min-h-[54px] rounded-2xl bg-teal-700 hover:bg-teal-800 active:scale-[0.98] text-white font-bold text-lg shadow-sm transition">
+          class="w-full min-h-[50px] rounded-2xl bg-teal-700 hover:bg-teal-800 active:scale-[0.98] text-white font-bold text-base shadow-sm transition">
           Save Loop
         </button>
 
-        <div id="existingLoopActions" class="grid grid-cols-2 gap-3">
+        <div id="existingLoopActions" class="grid grid-cols-2 gap-2.5">
           <button id="btnCloseArchiveLoop" type="button"
-            class="min-h-[50px] rounded-2xl bg-zinc-900 hover:bg-zinc-800 text-white font-bold text-base transition">
+            class="badge-solid min-h-[46px] rounded-2xl font-bold text-sm transition">
             Close Loop (100%)
           </button>
           <button id="btnDeleteLoop" type="button"
-            class="min-h-[50px] rounded-2xl bg-white hover:bg-red-50 border-2 border-red-200 text-red-700 font-bold text-base transition">
+            class="min-h-[46px] rounded-2xl border-2 border-red-400/50 text-red-600 font-bold text-sm transition" style="background-color: var(--surface);">
             Delete
           </button>
         </div>
@@ -316,19 +439,19 @@
   <!-- ===================================================================== -->
   <!-- FOLDER CREATE / RENAME MODAL                                          -->
   <!-- ===================================================================== -->
-  <div id="folderModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4">
-    <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-zinc-200 p-6">
-      <h2 id="folderModalHeading" class="text-xl sm:text-2xl font-extrabold text-zinc-900 mb-4">New Folder</h2>
-      <label for="folderNameInput" class="block text-sm font-bold text-zinc-700 mb-1.5 uppercase tracking-wide">Folder Name</label>
+  <div id="folderModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
+    <div class="surface-panel w-full max-w-md rounded-3xl shadow-2xl border p-6">
+      <h2 id="folderModalHeading" class="text-xl sm:text-2xl font-extrabold text-primary mb-4">New Folder</h2>
+      <label for="folderNameInput" class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wide">Folder Name</label>
       <input id="folderNameInput" type="text" maxlength="40" placeholder="e.g., Property Tax"
-        class="w-full min-h-[52px] px-4 rounded-2xl border-2 border-zinc-300 focus:border-teal-700 focus:outline-none text-lg font-medium text-zinc-900 bg-zinc-50" />
-      <div class="grid grid-cols-2 gap-3 mt-6">
+        class="surface-input w-full min-h-[48px] px-4 rounded-2xl border-2 focus:border-teal-600 focus:outline-none text-base font-medium" />
+      <div class="grid grid-cols-2 gap-3 mt-5">
         <button id="btnCancelFolderModal" type="button"
-          class="min-h-[50px] rounded-2xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 font-bold text-base">
+          class="surface-subtle min-h-[46px] rounded-2xl border font-bold text-sm">
           Cancel
         </button>
         <button id="btnSaveFolderModal" type="button"
-          class="min-h-[50px] rounded-2xl bg-teal-700 hover:bg-teal-800 text-white font-bold text-base">
+          class="min-h-[46px] rounded-2xl bg-teal-700 hover:bg-teal-800 text-white font-bold text-sm">
           Save Folder
         </button>
       </div>
@@ -338,30 +461,30 @@
   <!-- ===================================================================== -->
   <!-- ARCHIVE & BACKUP DRAWER                                               -->
   <!-- ===================================================================== -->
-  <div id="archiveModal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 p-0 sm:p-4">
-    <div class="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-zinc-200 max-h-[88vh] flex flex-col">
-      <div class="flex items-center justify-between gap-3 p-5 border-b border-zinc-200">
-        <h2 class="text-xl sm:text-2xl font-extrabold text-zinc-900">Archive & Backup</h2>
+  <div id="archiveModal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 p-0 sm:p-4">
+    <div class="surface-panel w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl border max-h-[88vh] flex flex-col">
+      <div class="flex items-center justify-between gap-3 p-5 border-b" style="border-color: var(--border);">
+        <h2 class="text-xl sm:text-2xl font-extrabold text-primary">Archive & Backup</h2>
         <button id="btnCloseArchive" type="button"
-          class="min-h-[44px] px-4 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 font-semibold text-base">
+          class="surface-subtle min-h-[40px] px-4 rounded-xl border font-semibold text-sm">
           Close
         </button>
       </div>
 
       <!-- Export / Import Controls -->
-      <div class="p-4 bg-zinc-50 border-b border-zinc-200 grid grid-cols-2 gap-3">
+      <div class="surface-subtle p-4 border-b grid grid-cols-2 gap-3" style="border-color: var(--border);">
         <button id="btnExportJson" type="button"
-          class="min-h-[48px] px-4 rounded-2xl bg-white hover:bg-zinc-100 border-2 border-zinc-300 text-zinc-900 font-semibold text-sm sm:text-base">
+          class="btn-ghost min-h-[44px] px-4 rounded-2xl border-2 font-semibold text-sm">
           Export JSON
         </button>
-        <label class="min-h-[48px] px-4 rounded-2xl bg-white hover:bg-zinc-100 border-2 border-zinc-300 text-zinc-900 font-semibold text-sm sm:text-base flex items-center justify-center cursor-pointer">
+        <label class="btn-ghost min-h-[44px] px-4 rounded-2xl border-2 font-semibold text-sm flex items-center justify-center cursor-pointer">
           <span>Import JSON</span>
           <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" />
         </label>
       </div>
 
       <!-- Archived Loops List -->
-      <div id="archiveList" class="p-5 overflow-y-auto flex-1 space-y-3">
+      <div id="archiveList" class="p-4 overflow-y-auto flex-1 space-y-2.5">
         <!-- Rendered dynamically -->
       </div>
     </div>
@@ -370,9 +493,9 @@
   <!-- ===================================================================== -->
   <!-- TOAST (Messages & Undo Close)                                         -->
   <!-- ===================================================================== -->
-  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-2rem)] max-w-md bg-zinc-900 text-white px-5 py-4 rounded-2xl shadow-xl flex items-center justify-between gap-4">
-    <span id="toastMessage" class="text-base font-medium leading-snug"></span>
-    <button id="toastUndoBtn" type="button" class="hidden shrink-0 min-h-[40px] px-4 rounded-xl bg-teal-400 text-zinc-950 font-bold text-sm hover:bg-teal-300">
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-2rem)] max-w-md px-5 py-3.5 rounded-2xl shadow-xl flex items-center justify-between gap-4" style="background-color: var(--toast-bg); color: var(--toast-ink);">
+    <span id="toastMessage" class="text-sm sm:text-base font-medium leading-snug"></span>
+    <button id="toastUndoBtn" type="button" class="hidden shrink-0 min-h-[38px] px-4 rounded-xl bg-teal-400 text-zinc-950 font-bold text-sm hover:bg-teal-300">
       Undo
     </button>
   </div>
@@ -385,128 +508,116 @@
       // CONSTANTS & STATE
       // =====================================================================
       const STORAGE_KEY = 'open_loops_v2';
+      const THEME_KEY = 'open_loops_theme';
+      const RACETRACK_PATH = 'M 110 14 L 58 14 A 34 34 0 0 0 58 82 L 162 82 A 34 34 0 0 0 162 14 Z';
+      const RACETRACK_LENGTH = 422;
+
       const STATE = {
         loops: [],
         folders: []
       };
 
-      let activeFolderId = null;     // Currently open folder overlay (or null)
-      let editingLoopId = null;      // Currently edited loop id (or null for new)
-      let editingLoopImportance = 3; // Selected importance inside modal
+      let activeFolderId = null;
+      let editingLoopId = null;
+      let editingLoopImportance = 3;
       let folderModalMode = 'create'; // 'create' | 'rename'
-      let undoTimer = null;
-      let lastArchivedLoopId = null;
-      let recognition = null;
-      let isListening = false;
+      let lastClosedLoopSnapshot = null;
+      let toastTimer = null;
 
-      // Drag-to-group state (Pointer Events)
-      let dragState = null;
-      let suppressClickLoopId = null;
-      let renameTargetFolderId = null;
-
-      // Racetrack / elliptical SVG path (counter-clockwise starting top-center)
-      const RACETRACK_PATH = 'M 110 14 L 52 14 A 34 34 0 0 0 52 82 L 168 82 A 34 34 0 0 0 168 14 Z';
-      const RACETRACK_LENGTH = 445.63; // Approximate exact perimeter for smooth dashoffset
+      // Cold-to-warm importance color scale (1 = cool blue -> 5 = deep orange)
+      const IMPORTANCE_COLORS = {
+        1: '#2563eb', // Blue
+        2: '#0ea5e9', // Sky blue
+        3: '#fbbf24', // Soft amber
+        4: '#fb923c', // Warm orange
+        5: '#ea580c'  // Deep orange
+      };
 
       // =====================================================================
       // HELPERS
       // =====================================================================
       function generateId(prefix) {
-        return prefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+        return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
       }
 
       function escapeHtml(str) {
-        const div = document.createElement('div');
-        div.textContent = String(str ?? '');
-        return div.innerHTML;
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
       }
 
-      function showToast(message, showUndo = false, loopIdForUndo = null) {
+      function showToast(message, undoCallback = null) {
         const toast = document.getElementById('toast');
         const msgEl = document.getElementById('toastMessage');
         const undoBtn = document.getElementById('toastUndoBtn');
+        if (!toast || !msgEl || !undoBtn) return;
 
         msgEl.textContent = message;
-        lastArchivedLoopId = showUndo ? loopIdForUndo : null;
-        undoBtn.classList.toggle('hidden', !showUndo);
+        if (undoCallback) {
+          undoBtn.classList.remove('hidden');
+          undoBtn.onclick = () => {
+            undoCallback();
+            toast.classList.add('hidden');
+          };
+        } else {
+          undoBtn.classList.add('hidden');
+          undoBtn.onclick = null;
+        }
+
         toast.classList.remove('hidden');
-
-        if (undoTimer) clearTimeout(undoTimer);
-        undoTimer = setTimeout(() => {
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
           toast.classList.add('hidden');
-          lastArchivedLoopId = null;
-        }, showUndo ? 5500 : 2800);
+        }, undoCallback ? 5000 : 3000);
       }
 
       // =====================================================================
-      // PERSISTENCE (Backward-compatible with old flat array format)
+      // STORAGE (BACKWARD-COMPATIBLE WITH open_loops_v2)
       // =====================================================================
-      function createStarterLoop() {
-        return {
-          id: generateId('loop'),
-          title: 'Start Something',
-          importance: 3,
-          progress: 20,
-          archived: false,
-          folderId: null,
-          createdAt: new Date().toISOString()
-        };
-      }
-
-      function normalizeLoop(raw) {
-        return {
-          id: typeof raw.id === 'string' && raw.id ? raw.id : generateId('loop'),
-          title: String(raw.title || 'Untitled Loop').trim().slice(0, 80) || 'Untitled Loop',
-          importance: Math.min(5, Math.max(1, Number(raw.importance) || 3)),
-          progress: Math.min(100, Math.max(0, Number(raw.progress) || 0)),
-          archived: Boolean(raw.archived),
-          folderId: typeof raw.folderId === 'string' && raw.folderId ? raw.folderId : null,
-          createdAt: raw.createdAt || new Date().toISOString()
-        };
-      }
-
-      function normalizeFolder(raw) {
-        return {
-          id: typeof raw.id === 'string' && raw.id ? raw.id : generateId('fld'),
-          name: String(raw.name || 'Folder').trim().slice(0, 40) || 'Folder',
-          createdAt: raw.createdAt || new Date().toISOString()
-        };
-      }
-
       function loadState() {
         try {
-          const rawStr = localStorage.getItem(STORAGE_KEY);
-          if (!rawStr) {
-            STATE.loops = [createStarterLoop()];
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) {
+            STATE.loops = [
+              {
+                id: generateId('loop'),
+                title: 'Start Something',
+                importance: 4,
+                progress: 0,
+                archived: false,
+                folderId: null,
+                createdAt: new Date().toISOString()
+              }
+            ];
             STATE.folders = [];
             saveState();
             return;
           }
 
-          const parsed = JSON.parse(rawStr);
-
-          // Backward compatibility: migrate legacy array of loops seamlessly
+          const parsed = JSON.parse(raw);
           if (Array.isArray(parsed)) {
-            STATE.loops = parsed.map(normalizeLoop);
+            // Migrate legacy flat array format
+            STATE.loops = parsed.map((l) => ({
+              id: l.id || generateId('loop'),
+              title: l.title || 'Untitled',
+              importance: Math.min(5, Math.max(1, Number(l.importance) || 3)),
+              progress: l.progress <= 1 && l.progress > 0 ? Math.round(l.progress * 100) : Math.min(100, Math.max(0, Number(l.progress) || 0)),
+              archived: l.archived === true || l.status === 'archived',
+              folderId: l.folderId || null,
+              createdAt: l.createdAt || new Date().toISOString()
+            }));
             STATE.folders = [];
-            saveState();
-            return;
-          }
-
-          if (parsed && typeof parsed === 'object') {
-            STATE.loops = Array.isArray(parsed.loops) ? parsed.loops.map(normalizeLoop) : [];
-            STATE.folders = Array.isArray(parsed.folders) ? parsed.folders.map(normalizeFolder) : [];
-            if (STATE.loops.length === 0 && STATE.folders.length === 0) {
-              STATE.loops = [createStarterLoop()];
-              saveState();
-            }
-            return;
+          } else if (parsed && typeof parsed === 'object') {
+            STATE.loops = Array.isArray(parsed.loops) ? parsed.loops : [];
+            STATE.folders = Array.isArray(parsed.folders) ? parsed.folders : [];
           }
         } catch (err) {
-          console.error('Failed to load state from localStorage:', err);
+          console.error('Failed to load state:', err);
+          STATE.loops = [];
+          STATE.folders = [];
         }
-        STATE.loops = [createStarterLoop()];
-        STATE.folders = [];
       }
 
       function saveState() {
@@ -523,30 +634,67 @@
       }
 
       // =====================================================================
+      // THEME MANAGEMENT (LIGHT / DARK MODE)
+      // =====================================================================
+      function applyTheme(theme) {
+        const isDark = theme === 'dark';
+        if (isDark) {
+          document.documentElement.setAttribute('data-theme', 'dark');
+        } else {
+          document.documentElement.removeAttribute('data-theme');
+        }
+        const metaTheme = document.querySelector('meta[name="theme-color"]');
+        if (metaTheme) metaTheme.setAttribute('content', isDark ? '#0E0F12' : '#F7F7F5');
+
+        const sun = document.getElementById('themeIconSun');
+        const moon = document.getElementById('themeIconMoon');
+        const label = document.getElementById('themeToggleLabel');
+        const btn = document.getElementById('btnThemeToggle');
+        if (sun && moon && label && btn) {
+          sun.classList.toggle('hidden', !isDark);
+          moon.classList.toggle('hidden', isDark);
+          label.textContent = isDark ? 'Light' : 'Dark';
+          btn.setAttribute('aria-label', isDark ? 'Switch to light mode' : 'Switch to dark mode');
+        }
+      }
+
+      function initTheme() {
+        let saved = null;
+        try {
+          saved = localStorage.getItem(THEME_KEY);
+        } catch (err) {
+          // Ignore storage access errors
+        }
+        applyTheme(saved === 'dark' ? 'dark' : 'light');
+      }
+
+      function toggleTheme() {
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        const next = isDark ? 'light' : 'dark';
+        applyTheme(next);
+        try {
+          localStorage.setItem(THEME_KEY, next);
+        } catch (err) {
+          // Ignore storage access errors
+        }
+      }
+
+      // =====================================================================
       // SVG & UI COMPONENT BUILDERS
       // =====================================================================
-      // Cold-to-warm importance color scale (1 = cool blue -> 5 = deep orange)
-      const IMPORTANCE_COLORS = {
-        1: '#2563eb', // Blue
-        2: '#0ea5e9', // Sky blue
-        3: '#fbbf24', // Soft amber
-        4: '#fb923c', // Warm orange
-        5: '#ea580c'  // Deep orange
-      };
-
       function buildEllipticalLoopSvg(progress, isMini = false) {
         const clamped = Math.min(100, Math.max(0, Number(progress) || 0));
         const offset = RACETRACK_LENGTH * (1 - clamped / 100);
-        const strokeColor = clamped >= 100 ? '#0D9488' : '#0F766E';
-        const trackColor = isMini ? '#D4D4D8' : '#E4E4E7';
-        const strokeWidth = isMini ? 14 : 11;
+        const strokeColor = clamped >= 100 ? '#14B8A6' : 'var(--accent)';
+        const trackColor = isMini ? 'var(--track-mini)' : 'var(--track)';
+        const strokeWidth = isMini ? 15 : 12;
 
         return `
           <svg viewBox="0 0 220 96" class="w-full h-auto block" aria-hidden="true">
             <path d="${RACETRACK_PATH}" fill="none" stroke="${trackColor}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round" />
             <path d="${RACETRACK_PATH}" fill="none" stroke="${strokeColor}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round"
               stroke-dasharray="${RACETRACK_LENGTH}" stroke-dashoffset="${offset}" class="loop-progress-path" />
-            ${isMini ? '' : `<text x="110" y="55" text-anchor="middle" fill="#18181B" font-size="22" font-weight="800">${clamped}%</text>`}
+            ${isMini ? '' : `<text x="110" y="56" text-anchor="middle" fill="var(--ink)" font-size="24" font-weight="800">${clamped}%</text>`}
           </svg>
         `;
       }
@@ -556,24 +704,26 @@
         let dots = '';
         for (let i = 1; i <= 5; i++) {
           const filled = i <= safe;
-          const bgStyle = filled ? `background-color: ${IMPORTANCE_COLORS[i]};` : '';
-          dots += `<span class="inline-block w-3 h-3 rounded-full ${filled ? '' : 'bg-zinc-200'}" style="${bgStyle}"></span>`;
+          const bgStyle = filled
+            ? `background-color: ${IMPORTANCE_COLORS[i]};`
+            : `background-color: var(--dot-empty);`;
+          dots += `<span class="inline-block w-2.5 h-2.5 rounded-full" style="${bgStyle}"></span>`;
         }
-        return `<div class="flex items-center gap-1.5" aria-label="Importance ${safe} of 5">${dots}</div>`;
+        return `<div class="flex items-center gap-1" aria-label="Importance ${safe} of 5">${dots}</div>`;
       }
 
       function buildLoopCardHtml(loop) {
         return `
           <button type="button" data-loop-id="${escapeHtml(loop.id)}"
-            class="loop-card w-full text-left bg-white hover:bg-zinc-50 active:scale-[0.985] rounded-3xl p-5 border-2 border-zinc-200 shadow-sm hover:border-teal-700/50 transition flex flex-col gap-3 min-h-[168px] justify-between">
-            <div class="w-full">
+            class="loop-card surface-card w-full text-left active:scale-[0.985] rounded-2xl p-3 sm:p-4 border-2 shadow-sm hover:border-teal-600/60 transition flex flex-col gap-2 min-h-[126px] sm:min-h-[146px] justify-between">
+            <div class="w-full max-w-[138px] sm:max-w-[168px] mx-auto">
               ${buildEllipticalLoopSvg(loop.progress, false)}
             </div>
-            <div class="flex flex-col gap-2">
-              <h3 class="text-lg sm:text-xl font-bold text-zinc-900 leading-snug truncate">${escapeHtml(loop.title)}</h3>
-              <div class="flex items-center justify-between gap-2">
+            <div class="flex flex-col gap-1.5 min-w-0">
+              <h3 class="text-sm sm:text-base font-bold text-primary leading-tight line-clamp-2">${escapeHtml(loop.title)}</h3>
+              <div class="flex items-center justify-between gap-1">
                 ${buildImportanceDots(loop.importance)}
-                <span class="text-xs font-bold uppercase tracking-wider text-zinc-500">Tap to edit</span>
+                <span class="text-[11px] font-bold text-muted">${loop.progress}%</span>
               </div>
             </div>
           </button>
@@ -585,20 +735,20 @@
         const previewSlots = [0, 1, 2, 3].map((idx) => {
           const item = openLoopsInFolder[idx];
           if (!item) {
-            return `<div class="rounded-xl bg-zinc-100 border border-dashed border-zinc-300 flex items-center justify-center p-2"></div>`;
+            return `<div class="rounded-lg border border-dashed flex items-center justify-center p-1" style="background-color: var(--surface-subtle); border-color: var(--folder-border);"></div>`;
           }
-          return `<div class="rounded-xl bg-white border border-zinc-200 flex items-center justify-center p-1.5 shadow-xs">${buildEllipticalLoopSvg(item.progress, true)}</div>`;
+          return `<div class="surface-card rounded-lg border flex items-center justify-center p-1">${buildEllipticalLoopSvg(item.progress, true)}</div>`;
         }).join('');
 
         return `
           <button type="button" data-folder-id="${escapeHtml(folder.id)}"
-            class="folder-tile w-full text-left bg-zinc-100/90 hover:bg-zinc-200/70 active:scale-[0.985] rounded-3xl p-4 sm:p-5 border-2 border-zinc-300 shadow-sm hover:border-zinc-500 transition flex flex-col gap-3 min-h-[168px] justify-between">
-            <div class="grid grid-cols-2 gap-2 flex-1">
+            class="folder-tile surface-folder w-full text-left active:scale-[0.985] rounded-2xl p-3 sm:p-4 border-2 shadow-sm hover:border-teal-600/60 transition flex flex-col gap-2 min-h-[126px] sm:min-h-[146px] justify-between">
+            <div class="grid grid-cols-2 gap-1.5 flex-1">
               ${previewSlots}
             </div>
-            <div class="flex items-center justify-between gap-2 pt-1">
-              <h3 class="text-lg sm:text-xl font-extrabold text-zinc-900 truncate">${escapeHtml(folder.name)}</h3>
-              <span class="shrink-0 px-3 py-1 rounded-full bg-zinc-900 text-white text-xs sm:text-sm font-bold">${count} ${count === 1 ? 'loop' : 'loops'}</span>
+            <div class="flex items-center justify-between gap-1.5 pt-0.5 min-w-0">
+              <h3 class="text-sm sm:text-base font-extrabold text-primary truncate">${escapeHtml(folder.name)}</h3>
+              <span class="badge-solid shrink-0 min-w-[22px] h-5 px-1.5 rounded-full text-[11px] font-bold flex items-center justify-center">${count}</span>
             </div>
           </button>
         `;
@@ -609,282 +759,216 @@
       // =====================================================================
       function renderAll() {
         const openLoops = STATE.loops.filter((l) => !l.archived);
-        const archivedLoops = STATE.loops.filter((l) => l.archived);
-        const folderIds = new Set(STATE.folders.map((f) => f.id));
+        const archivedCount = STATE.loops.filter((l) => l.archived).length;
+        const folderCount = STATE.folders.length;
 
-        // Ensure orphaned loops fall back to standalone gracefully
-        const standaloneLoops = openLoops.filter((l) => !l.folderId || !folderIds.has(l.folderId));
-
-        // Header summary & archive count
         document.getElementById('statusSummary').textContent =
-          `${openLoops.length} open ${openLoops.length === 1 ? 'loop' : 'loops'} • ${STATE.folders.length} ${STATE.folders.length === 1 ? 'folder' : 'folders'}`;
-        document.getElementById('archiveCountBadge').textContent = String(archivedLoops.length);
+          `${openLoops.length} open ${openLoops.length === 1 ? 'loop' : 'loops'} · ${folderCount} ${folderCount === 1 ? 'folder' : 'folders'}`;
+        document.getElementById('archiveCountBadge').textContent = String(archivedCount);
 
-        // Render Main Home Grid (Folders first, then standalone loops coexisting cleanly)
         const homeGrid = document.getElementById('homeGrid');
         const emptyState = document.getElementById('emptyState');
 
+        const standaloneLoops = openLoops.filter((l) => !l.folderId || !STATE.folders.some((f) => f.id === l.folderId));
         const folderCardsHtml = STATE.folders.map((folder) => {
-          const folderLoops = openLoops.filter((l) => l.folderId === folder.id);
-          return buildFolderTileHtml(folder, folderLoops);
+          const inFolder = openLoops.filter((l) => l.folderId === folder.id);
+          return buildFolderTileHtml(folder, inFolder);
         }).join('');
-
         const standaloneHtml = standaloneLoops.map(buildLoopCardHtml).join('');
-        const combined = folderCardsHtml + standaloneHtml;
 
-        homeGrid.innerHTML = combined;
-        emptyState.classList.toggle('hidden', combined.length > 0);
+        homeGrid.innerHTML = folderCardsHtml + standaloneHtml;
+        emptyState.classList.toggle('hidden', STATE.folders.length > 0 || standaloneLoops.length > 0);
 
-        // Render Expanded Folder Overlay if one is open
-        renderFolderOverlay();
-
-        // Bind card clicks
-        homeGrid.querySelectorAll('.loop-card').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            if (suppressClickLoopId === btn.dataset.loopId) {
-              suppressClickLoopId = null;
-              return;
-            }
-            openLoopModal(btn.dataset.loopId);
-          });
-          attachDragToGroupHandlers(btn);
-        });
         homeGrid.querySelectorAll('.folder-tile').forEach((btn) => {
           btn.addEventListener('click', () => openFolderOverlay(btn.dataset.folderId));
         });
-      }
 
-      // =====================================================================
-      // DRAG-TO-GROUP (POINTER EVENTS: touch long-press / mouse drag)
-      // =====================================================================
-      function clearDropHighlights() {
-        document.querySelectorAll('.drop-target-active').forEach((el) => {
-          el.classList.remove('drop-target-active');
+        homeGrid.querySelectorAll('.loop-card').forEach((btn) => {
+          bindLoopCardInteractions(btn, true);
         });
-      }
 
-      function findDropTargetAt(clientX, clientY, sourceLoopId) {
-        const el = document.elementFromPoint(clientX, clientY);
-        if (!el) return null;
-        const folderTile = el.closest('#homeGrid .folder-tile');
-        if (folderTile && folderTile.dataset.folderId) {
-          return { type: 'folder', id: folderTile.dataset.folderId, el: folderTile };
+        if (activeFolderId) {
+          renderFolderOverlay();
         }
-        const loopCard = el.closest('#homeGrid .loop-card');
-        if (loopCard && loopCard.dataset.loopId && loopCard.dataset.loopId !== sourceLoopId) {
-          return { type: 'loop', id: loopCard.dataset.loopId, el: loopCard };
-        }
-        return null;
-      }
-
-      function startDraggingLoop(state, clientX, clientY) {
-        if (state.dragging) return;
-        state.dragging = true;
-        if (state.longPressTimer) {
-          clearTimeout(state.longPressTimer);
-          state.longPressTimer = null;
-        }
-
-        const rect = state.sourceEl.getBoundingClientRect();
-        const ghost = state.sourceEl.cloneNode(true);
-        ghost.classList.add('drag-ghost');
-        ghost.style.width = rect.width + 'px';
-        ghost.style.left = clientX + 'px';
-        ghost.style.top = clientY + 'px';
-        document.body.appendChild(ghost);
-
-        state.ghostEl = ghost;
-        state.sourceEl.classList.add('drag-source-dimmed');
-        document.body.classList.add('is-dragging-loop');
-        try {
-          if (navigator.vibrate) navigator.vibrate(18);
-        } catch (err) {
-          // Ignore vibration errors
-        }
-      }
-
-      function cleanupDrag(state) {
-        if (state.longPressTimer) {
-          clearTimeout(state.longPressTimer);
-          state.longPressTimer = null;
-        }
-        if (state.ghostEl) {
-          state.ghostEl.remove();
-          state.ghostEl = null;
-        }
-        if (state.sourceEl) {
-          state.sourceEl.classList.remove('drag-source-dimmed');
-        }
-        clearDropHighlights();
-        document.body.classList.remove('is-dragging-loop');
-        window.removeEventListener('pointermove', onGlobalPointerMove);
-        window.removeEventListener('pointerup', onGlobalPointerUp);
-        window.removeEventListener('pointercancel', onGlobalPointerCancel);
-      }
-
-      function onGlobalPointerMove(e) {
-        if (!dragState || e.pointerId !== dragState.pointerId) return;
-        const dx = e.clientX - dragState.startX;
-        const dy = e.clientY - dragState.startY;
-        const dist = Math.hypot(dx, dy);
-
-        // On touch, cancel long-press if user starts scrolling before lift
-        if (!dragState.dragging && dragState.pointerType === 'touch' && dist > 10) {
-          cleanupDrag(dragState);
-          dragState = null;
-          return;
-        }
-
-        // On mouse/pen, start drag immediately after >8px movement
-        if (!dragState.dragging && dragState.pointerType !== 'touch' && dist > 8) {
-          startDraggingLoop(dragState, e.clientX, e.clientY);
-        }
-
-        if (!dragState.dragging) return;
-        e.preventDefault();
-
-        dragState.ghostEl.style.left = e.clientX + 'px';
-        dragState.ghostEl.style.top = e.clientY + 'px';
-
-        const target = findDropTargetAt(e.clientX, e.clientY, dragState.loopId);
-        clearDropHighlights();
-        dragState.currentTarget = target;
-        if (target && target.el) {
-          target.el.classList.add('drop-target-active');
-        }
-      }
-
-      function onGlobalPointerUp(e) {
-        if (!dragState || e.pointerId !== dragState.pointerId) return;
-        const state = dragState;
-        const wasDragging = state.dragging;
-        const dropTarget = state.currentTarget;
-        const draggedLoopId = state.loopId;
-
-        cleanupDrag(state);
-        dragState = null;
-
-        if (!wasDragging) return;
-
-        // Prevent the browser from firing a tap-to-edit click right after dropping
-        suppressClickLoopId = draggedLoopId;
-        setTimeout(() => {
-          if (suppressClickLoopId === draggedLoopId) suppressClickLoopId = null;
-        }, 250);
-
-        if (!dropTarget) return;
-
-        const draggedLoop = STATE.loops.find((l) => l.id === draggedLoopId);
-        if (!draggedLoop) return;
-
-        if (dropTarget.type === 'folder') {
-          const targetFolder = STATE.folders.find((f) => f.id === dropTarget.id);
-          if (!targetFolder) return;
-          draggedLoop.folderId = targetFolder.id;
-          saveState();
-          renderAll();
-          showToast(`Moved "${draggedLoop.title}" into "${targetFolder.name}"`);
-        } else if (dropTarget.type === 'loop') {
-          const targetLoop = STATE.loops.find((l) => l.id === dropTarget.id);
-          if (!targetLoop) return;
-          const newFolder = {
-            id: generateId('fld'),
-            name: 'New Folder',
-            createdAt: new Date().toISOString()
-          };
-          STATE.folders.push(newFolder);
-          draggedLoop.folderId = newFolder.id;
-          targetLoop.folderId = newFolder.id;
-          saveState();
-          renderAll();
-          renameTargetFolderId = newFolder.id;
-          openFolderModal('rename', newFolder.id);
-        }
-      }
-
-      function onGlobalPointerCancel(e) {
-        if (!dragState || e.pointerId !== dragState.pointerId) return;
-        cleanupDrag(dragState);
-        dragState = null;
-      }
-
-      function attachDragToGroupHandlers(btn) {
-        btn.addEventListener('pointerdown', (e) => {
-          if (e.button !== 0 && e.pointerType === 'mouse') return;
-          if (dragState) {
-            cleanupDrag(dragState);
-            dragState = null;
-          }
-          const state = {
-            pointerId: e.pointerId,
-            pointerType: e.pointerType,
-            loopId: btn.dataset.loopId,
-            sourceEl: btn,
-            startX: e.clientX,
-            startY: e.clientY,
-            dragging: false,
-            ghostEl: null,
-            currentTarget: null,
-            longPressTimer: null
-          };
-          dragState = state;
-
-          if (e.pointerType === 'touch') {
-            state.longPressTimer = setTimeout(() => {
-              if (dragState === state && !state.dragging) {
-                startDraggingLoop(state, state.startX, state.startY);
-              }
-            }, 280);
-          }
-
-          window.addEventListener('pointermove', onGlobalPointerMove, { passive: false });
-          window.addEventListener('pointerup', onGlobalPointerUp);
-          window.addEventListener('pointercancel', onGlobalPointerCancel);
-        });
       }
 
       function renderFolderOverlay() {
-        const overlay = document.getElementById('folderOverlay');
-        if (!activeFolderId) {
-          overlay.classList.add('hidden');
-          return;
-        }
         const folder = STATE.folders.find((f) => f.id === activeFolderId);
+        const overlay = document.getElementById('folderOverlay');
         if (!folder) {
           activeFolderId = null;
           overlay.classList.add('hidden');
           return;
         }
 
-        const folderLoops = STATE.loops.filter((l) => !l.archived && l.folderId === folder.id);
+        const inFolder = STATE.loops.filter((l) => !l.archived && l.folderId === folder.id);
         document.getElementById('folderOverlayTitle').textContent = folder.name;
-        document.getElementById('folderOverlayCount').textContent = `${folderLoops.length} ${folderLoops.length === 1 ? 'loop' : 'loops'}`;
+        document.getElementById('folderOverlayCount').textContent =
+          `${inFolder.length} ${inFolder.length === 1 ? 'loop' : 'loops'}`;
 
         const grid = document.getElementById('folderLoopsGrid');
         const empty = document.getElementById('folderEmptyState');
-        grid.innerHTML = folderLoops.map(buildLoopCardHtml).join('');
-        empty.classList.toggle('hidden', folderLoops.length > 0);
+        grid.innerHTML = inFolder.map(buildLoopCardHtml).join('');
+        empty.classList.toggle('hidden', inFolder.length > 0);
 
         grid.querySelectorAll('.loop-card').forEach((btn) => {
-          btn.addEventListener('click', () => openLoopModal(btn.dataset.loopId));
+          bindLoopCardInteractions(btn, false);
         });
-
-        overlay.classList.remove('hidden');
       }
 
       function openFolderOverlay(folderId) {
         activeFolderId = folderId;
+        document.getElementById('folderOverlay').classList.remove('hidden');
         renderFolderOverlay();
       }
 
       function closeFolderOverlay() {
         activeFolderId = null;
         document.getElementById('folderOverlay').classList.add('hidden');
-        renderAll();
       }
 
       // =====================================================================
-      // LOOP MODAL LOGIC
+      // DRAG-TO-GROUP (POINTER EVENTS)
+      // =====================================================================
+      let dragState = null;
+
+      function bindLoopCardInteractions(cardEl, allowDrag) {
+        const loopId = cardEl.dataset.loopId;
+        if (!allowDrag) {
+          cardEl.addEventListener('click', () => openLoopModal(loopId));
+          return;
+        }
+
+        let startX = 0;
+        let startY = 0;
+        let longPressTimer = null;
+        let didDrag = false;
+
+        cardEl.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0 && e.pointerType === 'mouse') return;
+          startX = e.clientX;
+          startY = e.clientY;
+          didDrag = false;
+
+          if (e.pointerType === 'touch') {
+            longPressTimer = setTimeout(() => {
+              startDrag(cardEl, loopId, e.clientX, e.clientY);
+              didDrag = true;
+            }, 280);
+          }
+        });
+
+        cardEl.addEventListener('pointermove', (e) => {
+          if (dragState && dragState.loopId === loopId) {
+            updateDrag(e.clientX, e.clientY);
+            return;
+          }
+          const dist = Math.hypot(e.clientX - startX, e.clientY - startY);
+          if (e.pointerType === 'touch' && dist > 10 && longPressTimer) {
+            clearTimeout(longPressTimer);
+            longPressTimer = null;
+          } else if (e.pointerType === 'mouse' && e.buttons === 1 && dist > 8 && !dragState) {
+            startDrag(cardEl, loopId, e.clientX, e.clientY);
+            didDrag = true;
+          }
+        });
+
+        const endHandler = () => {
+          if (longPressTimer) {
+            clearTimeout(longPressTimer);
+            longPressTimer = null;
+          }
+          if (dragState && dragState.loopId === loopId) {
+            finishDrag();
+          }
+        };
+
+        cardEl.addEventListener('pointerup', endHandler);
+        cardEl.addEventListener('pointercancel', endHandler);
+
+        cardEl.addEventListener('click', (e) => {
+          if (didDrag) {
+            e.preventDefault();
+            e.stopPropagation();
+            didDrag = false;
+            return;
+          }
+          openLoopModal(loopId);
+        });
+      }
+
+      function startDrag(cardEl, loopId, clientX, clientY) {
+        const rect = cardEl.getBoundingClientRect();
+        const ghost = cardEl.cloneNode(true);
+        ghost.classList.add('drag-ghost');
+        ghost.style.width = `${rect.width}px`;
+        ghost.style.left = `${clientX}px`;
+        ghost.style.top = `${clientY}px`;
+        document.body.appendChild(ghost);
+        document.body.classList.add('is-dragging-loop');
+        cardEl.classList.add('drag-source-dimmed');
+
+        dragState = { loopId, sourceEl: cardEl, ghost, targetEl: null };
+      }
+
+      function updateDrag(clientX, clientY) {
+        if (!dragState) return;
+        dragState.ghost.style.left = `${clientX}px`;
+        dragState.ghost.style.top = `${clientY}px`;
+
+        const elUnder = document.elementFromPoint(clientX, clientY);
+        const candidate = elUnder ? elUnder.closest('.loop-card, .folder-tile') : null;
+        const validTarget = candidate && candidate !== dragState.sourceEl ? candidate : null;
+
+        if (dragState.targetEl && dragState.targetEl !== validTarget) {
+          dragState.targetEl.classList.remove('drop-target-active');
+        }
+        if (validTarget) {
+          validTarget.classList.add('drop-target-active');
+        }
+        dragState.targetEl = validTarget;
+      }
+
+      function finishDrag() {
+        if (!dragState) return;
+        const { loopId, sourceEl, ghost, targetEl } = dragState;
+        ghost.remove();
+        sourceEl.classList.remove('drag-source-dimmed');
+        document.body.classList.remove('is-dragging-loop');
+        if (targetEl) targetEl.classList.remove('drop-target-active');
+        dragState = null;
+
+        if (!targetEl) return;
+
+        const draggedLoop = STATE.loops.find((l) => l.id === loopId);
+        if (!draggedLoop) return;
+
+        if (targetEl.classList.contains('folder-tile')) {
+          const folderId = targetEl.dataset.folderId;
+          const folder = STATE.folders.find((f) => f.id === folderId);
+          if (folder) {
+            draggedLoop.folderId = folderId;
+            saveState();
+            renderAll();
+            showToast(`Moved to "${folder.name}"`);
+          }
+        } else if (targetEl.classList.contains('loop-card')) {
+          const otherLoopId = targetEl.dataset.loopId;
+          const otherLoop = STATE.loops.find((l) => l.id === otherLoopId);
+          if (otherLoop && otherLoop.id !== draggedLoop.id) {
+            const newFolder = { id: generateId('fld'), name: 'New Folder' };
+            STATE.folders.push(newFolder);
+            otherLoop.folderId = newFolder.id;
+            draggedLoop.folderId = newFolder.id;
+            saveState();
+            renderAll();
+            openFolderModal('rename', newFolder.id);
+          }
+        }
+      }
+
+      // =====================================================================
+      // LOOP EDIT MODAL
       // =====================================================================
       function renderImportancePicker() {
         const container = document.getElementById('importancePicker');
@@ -895,13 +979,11 @@
           const textColor = i === 3 ? '#18181B' : '#FFFFFF';
           const btnStyle = active
             ? `background-color: ${color}; border-color: ${color}; color: ${textColor};`
-            : `border-color: ${color};`;
+            : `background-color: var(--surface-subtle); border-color: ${color}; color: var(--ink);`;
           html += `
             <button type="button" data-imp="${i}" style="${btnStyle}"
-              class="min-h-[50px] rounded-xl border-2 font-extrabold text-base flex items-center justify-center gap-1.5 transition ${
-                active
-                  ? 'shadow-sm scale-[1.03]'
-                  : 'bg-zinc-50 text-zinc-900 hover:bg-zinc-100'
+              class="min-h-[46px] rounded-xl border-2 font-extrabold text-sm sm:text-base flex items-center justify-center gap-1.5 transition ${
+                active ? 'shadow-sm scale-[1.03]' : 'hover:opacity-90'
               }">
               <span class="inline-block w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${active ? textColor : color};"></span>
               <span>${i}</span>
@@ -917,85 +999,42 @@
         });
       }
 
-      function populateFolderSelect(selectedId) {
+      function populateFolderSelect(selectedFolderId) {
         const select = document.getElementById('loopFolderSelect');
-        let options = `<option value="">None (Standalone on Home)</option>`;
+        let html = `<option value="">None (Home screen)</option>`;
         STATE.folders.forEach((f) => {
-          options += `<option value="${escapeHtml(f.id)}">${escapeHtml(f.name)}</option>`;
+          const sel = f.id === selectedFolderId ? 'selected' : '';
+          html += `<option value="${escapeHtml(f.id)}" ${sel}>${escapeHtml(f.name)}</option>`;
         });
-        select.innerHTML = options;
-        select.value = selectedId || '';
-      }
-
-      function updateModalProgressUI(val) {
-        const clamped = Math.min(100, Math.max(0, Number(val) || 0));
-        document.getElementById('loopProgressSlider').value = String(clamped);
-        document.getElementById('loopProgressLabel').textContent = clamped + '%';
-        document.getElementById('modalSvgPreview').innerHTML = buildEllipticalLoopSvg(clamped, false);
+        select.innerHTML = html;
       }
 
       function openLoopModal(loopId = null, defaultFolderId = null) {
         editingLoopId = loopId;
-        const existingActions = document.getElementById('existingLoopActions');
-        const heading = document.getElementById('loopModalHeading');
-        const titleInput = document.getElementById('loopTitleInput');
+        const loop = loopId ? STATE.loops.find((l) => l.id === loopId) : null;
+        document.getElementById('loopModalHeading').textContent = loop ? 'Edit Loop' : 'New Loop';
+        document.getElementById('loopTitleInput').value = loop ? loop.title : '';
+        const progress = loop ? loop.progress : 0;
+        document.getElementById('loopProgressSlider').value = progress;
+        document.getElementById('loopProgressLabel').textContent = `${progress}%`;
+        document.getElementById('modalSvgPreview').innerHTML = buildEllipticalLoopSvg(progress, false);
 
-        if (loopId) {
-          const loop = STATE.loops.find((l) => l.id === loopId);
-          if (!loop) return;
-          heading.textContent = 'Edit Loop';
-          titleInput.value = loop.title;
-          editingLoopImportance = loop.importance;
-          updateModalProgressUI(loop.progress);
-          populateFolderSelect(loop.folderId);
-          existingActions.classList.remove('hidden');
-        } else {
-          heading.textContent = 'New Loop';
-          titleInput.value = '';
-          editingLoopImportance = 3;
-          updateModalProgressUI(0);
-          populateFolderSelect(defaultFolderId || activeFolderId || '');
-          existingActions.classList.add('hidden');
-        }
-
+        editingLoopImportance = loop ? loop.importance : 3;
         renderImportancePicker();
+        populateFolderSelect(loop ? loop.folderId : defaultFolderId);
+        document.getElementById('existingLoopActions').classList.toggle('hidden', !loop);
         document.getElementById('loopModal').classList.remove('hidden');
-        if (!loopId) {
-          setTimeout(() => titleInput.focus(), 60);
-        }
       }
 
       function closeLoopModal() {
-        document.getElementById('loopModal').classList.add('hidden');
         editingLoopId = null;
-      }
-
-      function archiveLoopWithAnimation(loopId) {
-        const loop = STATE.loops.find((l) => l.id === loopId);
-        if (!loop) return;
-        loop.progress = 100;
-        loop.archived = true;
-        saveState();
-        closeLoopModal();
-
-        const cardEl = document.querySelector(`[data-loop-id="${CSS.escape(loopId)}"]`);
-        if (cardEl) {
-          cardEl.classList.add('loop-closing');
-          setTimeout(() => {
-            renderAll();
-            showToast(`Closed "${loop.title}"`, true, loop.id);
-          }, 390);
-        } else {
-          renderAll();
-          showToast(`Closed "${loop.title}"`, true, loop.id);
-        }
+        document.getElementById('loopModal').classList.add('hidden');
       }
 
       function saveLoopFromModal() {
         const title = document.getElementById('loopTitleInput').value.trim();
         if (!title) {
-          showToast('Please enter a short title for this loop.');
-          document.getElementById('loopTitleInput').focus();
+          showToast('Please enter a loop title');
           return;
         }
         const progress = Number(document.getElementById('loopProgressSlider').value) || 0;
@@ -1006,88 +1045,95 @@
           if (!loop) return;
           loop.title = title;
           loop.importance = editingLoopImportance;
-          loop.progress = progress;
           loop.folderId = folderId;
 
           if (progress >= 100) {
-            archiveLoopWithAnimation(loop.id);
+            closeLoopModal();
+            archiveLoopWithAnimation(loop);
             return;
           }
+          loop.progress = progress;
           saveState();
           closeLoopModal();
           renderAll();
-          showToast('Loop updated');
+          showToast('Loop saved');
         } else {
-          const newLoop = {
+          STATE.loops.unshift({
             id: generateId('loop'),
             title,
             importance: editingLoopImportance,
-            progress,
-            archived: progress >= 100,
+            progress: Math.min(95, progress),
+            archived: false,
             folderId,
             createdAt: new Date().toISOString()
-          };
-          STATE.loops.unshift(newLoop);
+          });
           saveState();
           closeLoopModal();
           renderAll();
-          if (newLoop.archived) {
-            showToast(`Closed "${newLoop.title}"`, true, newLoop.id);
-          } else {
-            showToast('Loop added');
-          }
+          showToast('Loop added');
         }
       }
 
+      function archiveLoopWithAnimation(loop) {
+        const card = document.querySelector(`.loop-card[data-loop-id="${loop.id}"]`);
+        if (card) card.classList.add('loop-closing');
+
+        lastClosedLoopSnapshot = { id: loop.id, prevProgress: loop.progress };
+        setTimeout(() => {
+          loop.progress = 100;
+          loop.archived = true;
+          saveState();
+          renderAll();
+          showToast(`Closed "${loop.title}"`, () => {
+            if (!lastClosedLoopSnapshot) return;
+            const target = STATE.loops.find((l) => l.id === lastClosedLoopSnapshot.id);
+            if (target) {
+              target.archived = false;
+              target.progress = Math.min(95, lastClosedLoopSnapshot.prevProgress);
+              saveState();
+              renderAll();
+            }
+            lastClosedLoopSnapshot = null;
+          });
+        }, card ? 380 : 0);
+      }
+
       // =====================================================================
-      // FOLDER MODAL LOGIC
+      // FOLDER MODAL (CREATE / RENAME)
       // =====================================================================
-      function openFolderModal(mode = 'create', targetFolderId = null) {
+      let renamingFolderId = null;
+
+      function openFolderModal(mode, folderId = null) {
         folderModalMode = mode;
-        const heading = document.getElementById('folderModalHeading');
+        renamingFolderId = folderId || activeFolderId;
         const input = document.getElementById('folderNameInput');
-        const idToRename = targetFolderId || activeFolderId;
-        if (mode === 'rename' && idToRename) {
-          const folder = STATE.folders.find((f) => f.id === idToRename);
-          if (!folder) return;
-          renameTargetFolderId = idToRename;
-          heading.textContent = 'Rename Folder';
-          input.value = folder.name;
+        if (mode === 'rename') {
+          const folder = STATE.folders.find((f) => f.id === renamingFolderId);
+          document.getElementById('folderModalHeading').textContent = 'Rename Folder';
+          input.value = folder ? folder.name : '';
         } else {
-          renameTargetFolderId = null;
-          heading.textContent = 'New Folder';
+          document.getElementById('folderModalHeading').textContent = 'New Folder';
           input.value = '';
         }
         document.getElementById('folderModal').classList.remove('hidden');
-        setTimeout(() => {
-          input.focus();
-          input.select();
-        }, 60);
+        setTimeout(() => input.focus(), 60);
       }
 
       function closeFolderModal() {
-        renameTargetFolderId = null;
         document.getElementById('folderModal').classList.add('hidden');
       }
 
       function saveFolderFromModal() {
         const name = document.getElementById('folderNameInput').value.trim();
         if (!name) {
-          showToast('Please enter a folder name.');
+          showToast('Please enter a folder name');
           return;
         }
-        const idToRename = renameTargetFolderId || activeFolderId;
-        if (folderModalMode === 'rename' && idToRename) {
-          const folder = STATE.folders.find((f) => f.id === idToRename);
+        if (folderModalMode === 'rename' && renamingFolderId) {
+          const folder = STATE.folders.find((f) => f.id === renamingFolderId);
           if (folder) folder.name = name;
-          showToast('Folder renamed');
         } else {
-          STATE.folders.push({
-            id: generateId('fld'),
-            name,
-            createdAt: new Date().toISOString()
-          });
-          showToast(`Created folder "${name}"`);
+          STATE.folders.push({ id: generateId('fld'), name });
         }
         saveState();
         closeFolderModal();
@@ -1097,44 +1143,44 @@
       function deleteActiveFolder() {
         if (!activeFolderId) return;
         const folder = STATE.folders.find((f) => f.id === activeFolderId);
-        if (!folder) return;
-
-        // Move loops inside this folder back to standalone instead of deleting them
-        let movedCount = 0;
-        STATE.loops.forEach((loop) => {
-          if (loop.folderId === folder.id) {
-            loop.folderId = null;
-            movedCount++;
-          }
+        STATE.loops.forEach((l) => {
+          if (l.folderId === activeFolderId) l.folderId = null;
         });
-        STATE.folders = STATE.folders.filter((f) => f.id !== folder.id);
+        STATE.folders = STATE.folders.filter((f) => f.id !== activeFolderId);
         saveState();
         closeFolderOverlay();
-        showToast(movedCount > 0 ? `Folder deleted; ${movedCount} moved to Home` : 'Folder deleted');
+        renderAll();
+        showToast(folder ? `Deleted "${folder.name}" (loops kept)` : 'Folder deleted');
       }
 
       // =====================================================================
-      // ARCHIVE & EXPORT / IMPORT
+      // ARCHIVE & JSON BACKUP
       // =====================================================================
       function renderArchiveModal() {
         const list = document.getElementById('archiveList');
         const archived = STATE.loops.filter((l) => l.archived);
 
         if (archived.length === 0) {
-          list.innerHTML = `<p class="text-center text-zinc-500 text-base py-10">No closed loops yet.</p>`;
+          list.innerHTML = `<p class="text-center text-muted text-sm py-10">No closed loops yet.</p>`;
           return;
         }
 
         list.innerHTML = archived.map((loop) => `
-          <div class="flex items-center justify-between gap-3 p-4 rounded-2xl bg-zinc-50 border border-zinc-200">
-            <div class="min-w-0">
-              <p class="text-base font-bold text-zinc-900 truncate">${escapeHtml(loop.title)}</p>
+          <div class="surface-subtle flex items-center justify-between gap-2.5 p-3.5 rounded-2xl border">
+            <div class="min-w-0 flex-1">
+              <p class="text-sm sm:text-base font-bold text-primary truncate">${escapeHtml(loop.title)}</p>
               <div class="mt-1">${buildImportanceDots(loop.importance)}</div>
             </div>
-            <button type="button" data-restore-id="${escapeHtml(loop.id)}"
-              class="shrink-0 min-h-[44px] px-4 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-semibold text-sm">
-              Restore
-            </button>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" data-restore-id="${escapeHtml(loop.id)}"
+                class="min-h-[38px] px-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-semibold text-xs sm:text-sm">
+                Restore
+              </button>
+              <button type="button" data-perm-delete-id="${escapeHtml(loop.id)}"
+                class="min-h-[38px] px-2.5 rounded-xl border border-red-400/50 text-red-600 font-semibold text-xs sm:text-sm" style="background-color: var(--surface);">
+                Delete
+              </button>
+            </div>
           </div>
         `).join('');
 
@@ -1150,75 +1196,69 @@
             showToast(`Restored "${loop.title}"`);
           });
         });
-      }
 
-      function exportJson() {
-        const payload = {
-          app: 'Open Loops',
-          version: 2,
-          exportedAt: new Date().toISOString(),
-          loops: STATE.loops,
-          folders: STATE.folders
-        };
-        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `open-loops-backup-${new Date().toISOString().slice(0, 10)}.json`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-        showToast('Backup exported');
-      }
-
-      function handleImportJson(event) {
-        const file = event.target.files && event.target.files[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          try {
-            const parsed = JSON.parse(String(reader.result));
-            let loops = [];
-            let folders = [];
-
-            if (Array.isArray(parsed)) {
-              loops = parsed.map(normalizeLoop);
-            } else if (parsed && typeof parsed === 'object' && Array.isArray(parsed.loops)) {
-              loops = parsed.loops.map(normalizeLoop);
-              folders = Array.isArray(parsed.folders) ? parsed.folders.map(normalizeFolder) : [];
-            } else {
-              throw new Error('Invalid JSON structure');
-            }
-
-            STATE.loops = loops;
-            STATE.folders = folders;
+        list.querySelectorAll('[data-perm-delete-id]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const targetId = btn.dataset.permDeleteId;
+            STATE.loops = STATE.loops.filter((l) => l.id !== targetId);
             saveState();
             renderArchiveModal();
             renderAll();
-            showToast(`Imported ${loops.length} loops & ${folders.length} folders`);
+            showToast('Archived loop deleted');
+          });
+        });
+      }
+
+      function exportJson() {
+        const blob = new Blob([JSON.stringify({ version: 2, loops: STATE.loops, folders: STATE.folders }, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'open-loops-backup.json';
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+
+      function importJson(file) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const data = JSON.parse(String(reader.result));
+            if (Array.isArray(data)) {
+              STATE.loops = data;
+              STATE.folders = [];
+            } else if (data && Array.isArray(data.loops)) {
+              STATE.loops = data.loops;
+              STATE.folders = Array.isArray(data.folders) ? data.folders : [];
+            } else {
+              showToast('Invalid JSON format');
+              return;
+            }
+            saveState();
+            renderArchiveModal();
+            renderAll();
+            showToast('Backup imported');
           } catch (err) {
-            console.error(err);
-            showToast('Invalid backup file.');
-          } finally {
-            event.target.value = '';
+            showToast('Could not read JSON file');
           }
         };
         reader.readAsText(file);
       }
 
       // =====================================================================
-      // WEB SPEECH API VOICE CAPTURE
+      // VOICE CAPTURE (WEB SPEECH API)
       // =====================================================================
+      let recognition = null;
+      let isListening = false;
+
       function toggleVoiceCapture() {
-        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (!SpeechRec) {
-          showToast('Voice input is not supported in this browser.');
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        const micBtn = document.getElementById('btnMic');
+        const micLabel = document.getElementById('btnMicLabel');
+        if (!SpeechRecognition) {
+          showToast('Voice input not supported in this browser');
           return;
         }
-
-        const btn = document.getElementById('btnMic');
-        const label = document.getElementById('btnMicLabel');
 
         if (isListening && recognition) {
           recognition.stop();
@@ -1226,15 +1266,15 @@
         }
 
         try {
-          recognition = new SpeechRec();
-          recognition.lang = 'en-IN';
+          recognition = new SpeechRecognition();
+          recognition.lang = navigator.language || 'en-IN';
           recognition.interimResults = false;
           recognition.maxAlternatives = 1;
 
           recognition.onstart = () => {
             isListening = true;
-            btn.classList.add('mic-listening');
-            label.textContent = 'Listening…';
+            micBtn.classList.add('mic-listening');
+            micLabel.textContent = 'Stop';
           };
 
           recognition.onresult = (e) => {
@@ -1247,7 +1287,7 @@
                 importance: 3,
                 progress: 0,
                 archived: false,
-                folderId: null, // Always drops straight onto Home as standalone
+                folderId: activeFolderId || null,
                 createdAt: new Date().toISOString()
               });
               saveState();
@@ -1257,47 +1297,51 @@
           };
 
           recognition.onerror = () => {
-            showToast('Could not capture voice. Try again.');
+            showToast('Voice capture failed');
           };
 
           recognition.onend = () => {
             isListening = false;
-            btn.classList.remove('mic-listening');
-            label.textContent = 'Mic';
+            micBtn.classList.remove('mic-listening');
+            micLabel.textContent = 'Mic';
           };
 
           recognition.start();
         } catch (err) {
           isListening = false;
-          btn.classList.remove('mic-listening');
-          label.textContent = 'Mic';
-          showToast('Voice input unavailable.');
+          micBtn.classList.remove('mic-listening');
+          micLabel.textContent = 'Mic';
         }
       }
 
       // =====================================================================
-      // EVENT LISTENERS & INIT
+      // EVENT BINDINGS & INIT
       // =====================================================================
       function bindEvents() {
+        document.getElementById('btnThemeToggle').addEventListener('click', toggleTheme);
         document.getElementById('btnNewLoop').addEventListener('click', () => openLoopModal(null, null));
         document.getElementById('btnNewFolder').addEventListener('click', () => openFolderModal('create'));
         document.getElementById('btnMic').addEventListener('click', toggleVoiceCapture);
+
         document.getElementById('btnArchive').addEventListener('click', () => {
           renderArchiveModal();
           document.getElementById('archiveModal').classList.remove('hidden');
         });
+        document.getElementById('btnCloseArchive').addEventListener('click', () => {
+          document.getElementById('archiveModal').classList.add('hidden');
+        });
 
-        // Folder overlay actions
         document.getElementById('btnFolderBack').addEventListener('click', closeFolderOverlay);
-        document.getElementById('btnAddLoopInFolder').addEventListener('click', () => openLoopModal(null, activeFolderId));
-        document.getElementById('btnRenameFolder').addEventListener('click', () => openFolderModal('rename'));
+        document.getElementById('btnRenameFolder').addEventListener('click', () => openFolderModal('rename', activeFolderId));
         document.getElementById('btnDeleteFolder').addEventListener('click', deleteActiveFolder);
+        document.getElementById('btnAddLoopInFolder').addEventListener('click', () => openLoopModal(null, activeFolderId));
 
-        // Loop modal
         document.getElementById('btnCloseLoopModal').addEventListener('click', closeLoopModal);
         document.getElementById('btnSaveLoop').addEventListener('click', saveLoopFromModal);
         document.getElementById('btnCloseArchiveLoop').addEventListener('click', () => {
-          if (editingLoopId) archiveLoopWithAnimation(editingLoopId);
+          const loop = STATE.loops.find((l) => l.id === editingLoopId);
+          closeLoopModal();
+          if (loop) archiveLoopWithAnimation(loop);
         });
         document.getElementById('btnDeleteLoop').addEventListener('click', () => {
           if (!editingLoopId) return;
@@ -1307,55 +1351,32 @@
           renderAll();
           showToast('Loop deleted');
         });
-        document.getElementById('loopProgressSlider').addEventListener('input', (e) => {
-          updateModalProgressUI(e.target.value);
-        });
+
+        const slider = document.getElementById('loopProgressSlider');
+        const label = document.getElementById('loopProgressLabel');
+        const preview = document.getElementById('modalSvgPreview');
+        const syncSlider = (val) => {
+          slider.value = val;
+          label.textContent = `${val}%`;
+          preview.innerHTML = buildEllipticalLoopSvg(val, false);
+        };
+        slider.addEventListener('input', () => syncSlider(Number(slider.value)));
         document.querySelectorAll('.prog-preset').forEach((btn) => {
-          btn.addEventListener('click', () => updateModalProgressUI(btn.dataset.prog));
+          btn.addEventListener('click', () => syncSlider(Number(btn.dataset.prog)));
         });
 
-        // Folder modal
         document.getElementById('btnCancelFolderModal').addEventListener('click', closeFolderModal);
         document.getElementById('btnSaveFolderModal').addEventListener('click', saveFolderFromModal);
-        document.getElementById('folderNameInput').addEventListener('keydown', (e) => {
-          if (e.key === 'Enter') saveFolderFromModal();
-        });
 
-        // Archive modal
-        document.getElementById('btnCloseArchive').addEventListener('click', () => {
-          document.getElementById('archiveModal').classList.add('hidden');
-        });
         document.getElementById('btnExportJson').addEventListener('click', exportJson);
-        document.getElementById('importJsonInput').addEventListener('change', handleImportJson);
-
-        // Undo toast
-        document.getElementById('toastUndoBtn').addEventListener('click', () => {
-          if (!lastArchivedLoopId) return;
-          const loop = STATE.loops.find((l) => l.id === lastArchivedLoopId);
-          if (loop) {
-            loop.archived = false;
-            loop.progress = 75;
-            saveState();
-            renderAll();
-          }
-          document.getElementById('toast').classList.add('hidden');
-          lastArchivedLoopId = null;
+        document.getElementById('importJsonInput').addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (file) importJson(file);
+          e.target.value = '';
         });
       }
 
-      // Register Service Worker safely
-      if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => {
-          try {
-            navigator.serviceWorker.register('./sw.js').catch((err) => {
-              console.warn('Service worker registration skipped:', err);
-            });
-          } catch (err) {
-            console.warn('Service worker unavailable:', err);
-          }
-        });
-      }
-
+      initTheme();
       loadState();
       bindEvents();
       renderAll();

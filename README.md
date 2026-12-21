@@ -1,39 +1,27 @@
-# Open Loops
+# OpenLoops
 
-A minimal, offline-first Progressive Web App (PWA) for offloading and tracking open decisions, tasks, and lingering mental loops—with zero clutter, no due dates, and no nudges.
+A minimal, offline-first Progressive Web App (PWA) for tracking open loops—decisions, tasks, and lingering mental items—with optional Supabase cloud sync and zero nudges or due dates.
 
-## Features
+## What You Can Do
 
-- **Visual Progress Loops:** Counter-clockwise elliptical SVG rings fill toward `100%` as you make progress. Closing a loop animates it shut and moves it to the Archive (with an Undo toast).
-- **Phone-Style Folders & Drag-to-Group:** Keep standalone loops alongside folder tiles on the home screen. Each folder shows a 2×2 mini preview and count. Long-press (~0.3s) on mobile or drag on desktop to drop one loop onto another to create a folder, or drop it into an existing folder.
-- **Cold-to-Warm Importance Dots:** Rate loops from 1–5 with clear color-coded dots ranging from cool blue (`1`) to deep orange (`5`).
-- **Voice Capture:** Tap the **Mic** button to add a loop using the browser's Web Speech API (defaults to standalone so capture stays instant).
-- **Senior-Friendly & Accessible:** High-contrast typography, roomy cards, clear labels, and straightforward tap targets—including a folder selector inside the Edit modal as an alternative to dragging.
-- **Offline-First & Private:** All data is stored locally in your browser via `localStorage` (`open_loops_v2`). There is no backend, no account required, and nothing is sent to a server.
-- **Portable Backups:** Export and import your loops and folders as validated JSON from the **Archive** drawer.
+- **Visual Progress Loops:** Counter-clockwise elliptical SVG rings fill toward completion; closing a loop animates it into the **Archive** with an **Undo** toast.
+- **Folders & Drag-to-Group:** Mix phone-style folder tiles (with 2×2 mini previews) and standalone loops on a compact 2-column grid. Long-press on touch or drag on desktop to group loops or move them into folders.
+- **Importance & Theme:** Rate loops 1–5 with cold-to-warm dots and switch between light and dark modes.
+- **Voice Capture:** Add loops quickly via the browser's Web Speech API (**Mic**).
+- **Local-First & Portable:** Reads and writes `localStorage` (`open_loops_v2`) first so daily use stays instant offline, with **Export JSON** / **Import JSON** in the Archive drawer.
+- **Optional Cloud Sync:** Sign in with email/password via Supabase Auth and use **Sync Now (Push & Merge)** to sync `loops` and `folders` across devices. Deletions are queued locally (`open_loops_pending_deletes_v1`) and propagated on sync so removed items don't resurrect.
+- **Agent API (Optional):** Per-user `ol_live_...` token generation for `/functions/v1/api` is hidden by default (`ol_show_agent_api`) for everyday users.
 
-## Using & Installing
+## Repository Layout
 
-1. Open the GitHub Pages URL in Chrome (Android) or Safari (iOS).
-2. Use **"Add to Home Screen"** / **"Install App"** to install it as a standalone PWA.
-3. Anyone who visits the URL gets their own isolated, private copy of the app on their device.
+- `index.html` — Self-contained PWA UI, SVG loops, drag-to-group, `localStorage` persistence, and Supabase Auth/sync client.
+- `manifest.json` — PWA metadata and install configuration.
+- `sw.js` — Service worker for offline caching.
+- `icon.svg` — Scalable app icon.
+- `supabase/functions/api/index.ts` — Optional reference/deployment location for the Supabase Edge Function (hosted in Supabase with `PROJECT_URL` and `SERVICE_ROLE_KEY` secrets).
 
-## Project Structure
+## Hosting & Updates (GitHub Pages)
 
-- `index.html` — Single-file app containing the UI, styles, SVG graphics, voice capture, drag-to-group logic, and `localStorage` persistence.
-- `manifest.json` — PWA metadata (name, colors, display mode, start URL).
-- `sw.js` — Service worker for offline caching (`cache-first` strategy).
-- `icon.svg` — Scalable vector app icon.
-
-## Updating & Cache Versioning
-
-Because `sw.js` caches core assets for offline use, whenever you update `index.html`:
-
-1. Bump `CACHE_NAME` on line 1 of `sw.js` (e.g., `open-loops-v3` → `open-loops-v4`).
-2. Commit both changes to `main`.
-3. Installed PWAs will automatically fetch the fresh cache on the next reopen/refresh without affecting saved `localStorage` data.
-
-## Notes
-
-- **Voice input** uses the Web Speech API, which may require an internet connection depending on your browser and installed language packs.
-- **Rollbacks:** If you ever revert to an earlier release tag (e.g., `v1.0`), remember to bump `CACHE_NAME` *forward* in `sw.js` so installed phones refresh immediately.
+1. Serve the root files over HTTPS via GitHub Pages and install from Chrome/Safari (**Add to Home Screen** / **Install app**).
+2. Configure Supabase **Authentication → URL Configuration** (`Site URL` and `Redirect URLs`) to match your GitHub Pages URL.
+3. Whenever you update `index.html`, bump `CACHE_NAME` in `sw.js` and commit so installed PWAs pick up the new build.

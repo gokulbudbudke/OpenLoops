@@ -613,4 +613,786 @@
           folders: Array.isArray(parsed.folders) ? parsed.folders : []
         };
       } catch {
-        return { loops
+        return { loops: [], folders: [] };
+      }
+    }
+
+    function normalizeLoop(l) {
+      return {
+        id: l.id || makeId('loop'),
+        title: String(l.title || 'Untitled'),
+        importance: Math.min(5, Math.max(1, Number(l.importance) || 3)),
+        progress: Math.min(1, Math.max(0, Number(l.progress) || 0)),
+        note: typeof l.note === 'string' ? l.note : '',
+        archived: typeof l.archived === 'boolean' ? l.archived : l.status === 'archived',
+        folderId: l.folderId || l.folder_id || null,
+        updatedAt: l.updatedAt
+          ? (typeof l.updatedAt === 'number' ? new Date(l.updatedAt).toISOString() : l.updatedAt)
+          : (l.updated_at || new Date().toISOString())
+      };
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(STATE));
+      updateSyncIndicator();
+    }
+
+    function loadPendingDeletes() {
+      try {
+        const raw = localStorage.getItem(DELETES_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return {
+          loops: Array.isArray(parsed.loops) ? parsed.loops : [],
+          folders: Array.isArray(parsed.folders) ? parsed.folders : []
+        };
+      } catch {
+        return { loops: [], folders: [] };
+      }
+    }
+
+    function savePendingDeletes() {
+      localStorage.setItem(DELETES_KEY, JSON.stringify(pendingDeletes));
+      updateSyncIndicator();
+    }
+
+    let STATE = loadState();
+    let pendingDeletes = loadPendingDeletes();
+    let sortMode = 'importance';
+    let activeFolderId = null;
+    let editingId = null;
+    let draftProgress = 0;
+    let draftImportance = 3;
+    let lastClosed = null;
+    let toastTimer = null;
+
+    let supabaseClient = null;
+    let currentUser = null;
+    let isSyncing = false;
+
+    if (window.supabase && SUPABASE_URL && !SUPABASE_ANON_KEY.includes('REPLACE_WITH')) {
+      supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    }
+
+    // ---- Theme ----
+    function applyTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      document.getElementById('themeBtn').textContent = theme === 'dark' ? 'Light' : 'Dark';
+      localStorage.setItem(THEME_KEY, theme);
+    }
+
+    applyTheme(localStorage.getItem(THEME_KEY) || 'light');
+    document.getElementById('themeBtn').addEventListener('click', () => {
+      const current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+      applyTheme(current === 'dark' ? 'light' : 'dark');
+    });
+
+    // ---- Sync indicator & helper ----
+    function hasPendingDeletes() {
+      return pendingDeletes.loops.length > 0 || pendingDeletes.folders.length > 0;
+    }
+
+    function updateSyncIndicator() {
+      const dot = document.getElementById('syncDot');
+      const statusText = document.getElementById('syncStatusText');
+      const lastSyncEl = document.getElementById('lastSyncText');
+      const lastSync = localStorage.getItem(LAST_SYNC_KEY);
+
+      if (currentUser) {
+        dot.className = hasPendingDeletes() ? 'sync-dot pending' : 'sync-dot online';
+        dot.title = hasPendingDeletes() ? 'Pending deletions — tap Sync Now' : `Signed in as ${currentUser.email}`;
+        statusText.textContent = `Signed in as ${currentUser.email}`;
+        document.getElementById('authFormSection').hidden = true;
+        document.getElementById('signedInSection').hidden = false;
+      } else {
+        dot.className = 'sync-dot';
+        dot.title = 'Offline / local only';
+        statusText.textContent = supabaseClient
+          ? 'Offline / local only. Sign in to sync across devices.'
+          : 'Add your Supabase publishable key in index.html to enable cloud sync.';
+        document.getElementById('authFormSection').hidden = false;
+        document.getElementById('signedInSection').hidden = true;
+      }
+
+      lastSyncEl.textContent = lastSync ? `Last sync: ${new Date(lastSync).toLocaleString()}` : '';
+    }
+
+    // ---- Merge helper (latest updatedAt wins) ----
+    function mergeByUpdatedAt(localItems, remoteItems, deletedIds = []) {
+      const delSet = new Set(deletedIds);
+      const map = new Map();
+
+      for (const item of localItems) {
+        if (!delSet.has(item.id)) map.set(item.id, item);
+      }
+
+      for (const remote of remoteItems) {
+        if (delSet.has(remote.id)) continue;
+        const existing = map.get(remote.id);
+        if (!existing) {
+          map.set(remote.id, remote);
+        } else {
+          const tLocal = new Date(existing.updatedAt || 0).getTime();
+          const tRemote = new Date(remote.updatedAt || 0).getTime();
+          if (tRemote >= tLocal) {
+            map.set(remote.id, remote);
+          }
+        }
+      }
+
+      return Array.from(map.values());
+    }
+
+    // ---- Gmail-style sync: push pending deletes -> pull & merge -> push merged ----
+    async function syncWithCloud(silent = false) {
+      if (!supabaseClient || !currentUser || isSyncing) return;
+      isSyncing = true;
+      const syncBtn = document.getElementById('syncNowBtn');
+      if (syncBtn) syncBtn.textContent = 'Syncing...';
+
+      try {
+        const userId = currentUser.id;
+
+        // 1. Propagate local deletions first so deleted items don't resurrect
+        if (pendingDeletes.loops.length > 0) {
+          const { error } = await supabaseClient
+            .from('loops')
+            .delete()
+            .eq('user_id', userId)
+            .in('id', pendingDeletes.loops);
+          if (error) throw error;
+          pendingDeletes.loops = [];
+        }
+
+        if (pendingDeletes.folders.length > 0) {
+          const { error } = await supabaseClient
+            .from('folders')
+            .delete()
+            .eq('user_id', userId)
+            .in('id', pendingDeletes.folders);
+          if (error) throw error;
+          pendingDeletes.folders = [];
+        }
+        savePendingDeletes();
+
+        // 2. Pull cloud folders & loops
+        const [{ data: remoteFolders, error: fErr }, { data: remoteLoops, error: lErr }] = await Promise.all([
+          supabaseClient.from('folders').select('*').eq('user_id', userId),
+          supabaseClient.from('loops').select('*').eq('user_id', userId)
+        ]);
+        if (fErr) throw fErr;
+        if (lErr) throw lErr;
+
+        const normRemoteFolders = (remoteFolders || []).map((f) => ({
+          id: f.id,
+          name: f.name,
+          updatedAt: f.updated_at || new Date().toISOString()
+        }));
+
+        const normRemoteLoops = (remoteLoops || []).map((l) => ({
+          id: l.id,
+          title: l.title,
+          importance: Number(l.importance) || 3,
+          progress: Number(l.progress) || 0,
+          note: l.note || '',
+          archived: Boolean(l.archived),
+          folderId: l.folder_id || null,
+          updatedAt: l.updated_at || new Date().toISOString()
+        }));
+
+        // 3. Merge local + cloud by updatedAt
+        STATE.folders = mergeByUpdatedAt(STATE.folders, normRemoteFolders);
+        STATE.loops = mergeByUpdatedAt(STATE.loops, normRemoteLoops);
+
+        const validFolderIds = new Set(STATE.folders.map((f) => f.id));
+
+        // 4. Push merged folders & loops up to Supabase
+        if (STATE.folders.length > 0) {
+          const { error } = await supabaseClient.from('folders').upsert(
+            STATE.folders.map((f) => ({
+              id: f.id,
+              user_id: userId,
+              name: f.name,
+              updated_at: f.updatedAt || new Date().toISOString()
+            }))
+          );
+          if (error) throw error;
+        }
+
+        if (STATE.loops.length > 0) {
+          const { error } = await supabaseClient.from('loops').upsert(
+            STATE.loops.map((l) => ({
+              id: l.id,
+              user_id: userId,
+              folder_id: l.folderId && validFolderIds.has(l.folderId) ? l.folderId : null,
+              title: l.title,
+              importance: l.importance,
+              progress: l.progress,
+              archived: Boolean(l.archived),
+              updated_at: l.updatedAt || new Date().toISOString()
+            }))
+          );
+          if (error) throw error;
+        }
+
+        localStorage.setItem(LAST_SYNC_KEY, new Date().toISOString());
+        saveState();
+        render();
+        if (!silent) showToast('Synced with cloud', false);
+      } catch (err) {
+        console.error('Sync error:', err);
+        if (!silent) showToast('Sync error — check connection', false);
+      } finally {
+        isSyncing = false;
+        if (syncBtn) syncBtn.textContent = 'Sync Now';
+      }
+    }
+
+    // ---- Rendering ----
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function renderLoopSvg(progress, closing = false) {
+      const fillRatio = closing ? 1 : Math.max(0, Math.min(1, progress));
+      const strokeDash = Math.round(fillRatio * 100);
+      return `
+        <svg class="loop-svg" viewBox="0 0 320 112" aria-hidden="true">
+          <text x="160" y="14" text-anchor="middle" class="loop-label">0</text>
+          <text x="18" y="60" text-anchor="middle" class="loop-label">25</text>
+          <text x="160" y="106" text-anchor="middle" class="loop-label">50</text>
+          <text x="302" y="60" text-anchor="middle" class="loop-label">75</text>
+          <rect x="44" y="22" width="232" height="68" rx="34" fill="none" stroke="var(--track)" stroke-width="6" />
+          <rect x="44" y="22" width="232" height="68" rx="34" fill="none"
+                stroke="var(--progress)" stroke-width="6" stroke-linecap="round"
+                pathLength="100" stroke-dasharray="${strokeDash} 100" />
+          <polyline points="148,16 138,22 148,28" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+          <polyline points="172,84 182,90 172,96" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      `;
+    }
+
+    function renderMiniLoopSvg(progress) {
+      const strokeDash = Math.round(Math.max(0, Math.min(1, progress)) * 100);
+      return `
+        <svg viewBox="0 0 64 28" width="100%" height="22" aria-hidden="true">
+          <rect x="4" y="4" width="56" height="20" rx="10" fill="none" stroke="var(--track)" stroke-width="3" />
+          <rect x="4" y="4" width="56" height="20" rx="10" fill="none" stroke="var(--progress)" stroke-width="3"
+                stroke-linecap="round" pathLength="100" stroke-dasharray="${strokeDash} 100" />
+        </svg>
+      `;
+    }
+
+    function renderDots(importance) {
+      return Array.from({ length: 5 }, (_, idx) => {
+        const filled = idx < importance;
+        const color = IMP_COLORS[Math.min(importance - 1, 4)];
+        return `<span class="dot" style="${filled ? `background:${color};border-color:${color};` : ''}"></span>`;
+      }).join('');
+    }
+
+    function sortLoops(list) {
+      return [...list].sort((a, b) => {
+        if (sortMode === 'recent') {
+          return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+        }
+        return b.importance - a.importance || new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+      });
+    }
+
+    function render() {
+      const archivedCount = STATE.loops.filter((l) => l.archived).length;
+      document.getElementById('archiveCount').textContent = archivedCount;
+
+      const grid = document.getElementById('loopsGrid');
+      const empty = document.getElementById('emptyState');
+      const folderBar = document.getElementById('folderBar');
+
+      if (activeFolderId) {
+        const folder = STATE.folders.find((f) => f.id === activeFolderId);
+        if (!folder) {
+          activeFolderId = null;
+          return render();
+        }
+        folderBar.hidden = false;
+        document.getElementById('activeFolderTitle').textContent = folder.name;
+
+        const folderLoops = sortLoops(
+          STATE.loops.filter((l) => !l.archived && l.folderId === activeFolderId)
+        );
+        empty.hidden = folderLoops.length > 0;
+
+        grid.innerHTML = folderLoops.map((loop) => `
+          <article class="card" data-loop-id="${loop.id}">
+            <div class="card-title">${escapeHtml(loop.title)}</div>
+            ${renderLoopSvg(loop.progress)}
+            <div class="card-footer">
+              <span>${Math.round(loop.progress * 100)}%</span>
+              <span class="dots">${renderDots(loop.importance)}</span>
+            </div>
+          </article>
+        `).join('');
+      } else {
+        folderBar.hidden = true;
+        const openLoops = STATE.loops.filter((l) => !l.archived);
+        const standalone = sortLoops(openLoops.filter((l) => !l.folderId));
+
+        const folderHtml = STATE.folders.map((folder) => {
+          const items = openLoops.filter((l) => l.folderId === folder.id);
+          const preview = items.slice(0, 4).map((l) =>
+            `<div class="folder-mini">${renderMiniLoopSvg(l.progress)}</div>`
+          ).join('');
+          return `
+            <article class="card" data-folder-id="${folder.id}">
+              <div class="card-title">📁 ${escapeHtml(folder.name)}</div>
+              <div class="folder-preview">${preview || '<span style="font-size:0.72rem;color:var(--muted);grid-column:span 2;text-align:center;align-self:center;">Empty</span>'}</div>
+              <div class="card-footer">
+                <span>${items.length} loop${items.length === 1 ? '' : 's'}</span>
+                <span>Open →</span>
+              </div>
+            </article>
+          `;
+        }).join('');
+
+        const loopHtml = standalone.map((loop) => `
+          <article class="card" data-loop-id="${loop.id}">
+            <div class="card-title">${escapeHtml(loop.title)}</div>
+            ${renderLoopSvg(loop.progress)}
+            <div class="card-footer">
+              <span>${Math.round(loop.progress * 100)}%</span>
+              <span class="dots">${renderDots(loop.importance)}</span>
+            </div>
+          </article>
+        `).join('');
+
+        grid.innerHTML = folderHtml + loopHtml;
+        empty.hidden = STATE.folders.length > 0 || standalone.length > 0;
+      }
+
+      grid.querySelectorAll('[data-folder-id]').forEach((el) => {
+        el.addEventListener('click', () => {
+          activeFolderId = el.dataset.folderId;
+          render();
+        });
+      });
+
+      grid.querySelectorAll('[data-loop-id]').forEach((el) => {
+        el.addEventListener('click', () => openEdit(el.dataset.loopId));
+      });
+    }
+
+    // ---- Edit Modal ----
+    function openEdit(id) {
+      const loop = STATE.loops.find((l) => l.id === id);
+      if (!loop) return;
+      editingId = id;
+      draftProgress = loop.progress;
+      draftImportance = loop.importance;
+      document.getElementById('editTitle').value = loop.title;
+      document.getElementById('editNote').value = loop.note || '';
+
+      const folderSel = document.getElementById('editFolder');
+      folderSel.innerHTML = `<option value="">None (Home screen)</option>` +
+        STATE.folders.map((f) =>
+          `<option value="${f.id}" ${loop.folderId === f.id ? 'selected' : ''}>${escapeHtml(f.name)}</option>`
+        ).join('');
+
+      syncStepButtons();
+      document.getElementById('editBackdrop').classList.add('open');
+    }
+
+    function closeEdit() {
+      editingId = null;
+      document.getElementById('editBackdrop').classList.remove('open');
+    }
+
+    function syncStepButtons() {
+      document.querySelectorAll('#progressSteps .step-btn').forEach((btn) => {
+        btn.classList.toggle('active', Number(btn.dataset.p) === draftProgress);
+      });
+      document.querySelectorAll('#importanceSteps .step-btn').forEach((btn) => {
+        btn.classList.toggle('active', Number(btn.dataset.i) === draftImportance);
+      });
+    }
+
+    document.querySelectorAll('#progressSteps .step-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        draftProgress = Number(btn.dataset.p);
+        syncStepButtons();
+      });
+    });
+
+    document.querySelectorAll('#importanceSteps .step-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        draftImportance = Number(btn.dataset.i);
+        syncStepButtons();
+      });
+    });
+
+    document.getElementById('saveEditBtn').addEventListener('click', () => {
+      if (!editingId) return;
+      const loop = STATE.loops.find((l) => l.id === editingId);
+      if (!loop) return;
+
+      const prevArchived = loop.archived;
+      const prevProgress = loop.progress;
+
+      loop.title = document.getElementById('editTitle').value.trim() || loop.title;
+      loop.note = document.getElementById('editNote').value.trim();
+      loop.importance = draftImportance;
+      loop.progress = draftProgress;
+      loop.folderId = document.getElementById('editFolder').value || null;
+      loop.updatedAt = new Date().toISOString();
+
+      const id = loop.id;
+      closeEdit();
+
+      if (draftProgress >= 1) {
+        const card = document.querySelector(`[data-loop-id="${id}"]`);
+        if (card) {
+          card.classList.add('closing');
+          const svg = card.querySelector('.loop-svg');
+          if (svg) svg.outerHTML = renderLoopSvg(1, true);
+        }
+        setTimeout(() => {
+          loop.archived = true;
+          lastClosed = { id, prevArchived, prevProgress };
+          saveState();
+          render();
+          showToast('Loop closed', true);
+        }, 380);
+      } else {
+        saveState();
+        render();
+      }
+    });
+
+    document.getElementById('deleteLoopBtn').addEventListener('click', () => {
+      if (!editingId) return;
+      const id = editingId;
+      STATE.loops = STATE.loops.filter((l) => l.id !== id);
+      if (!pendingDeletes.loops.includes(id)) {
+        pendingDeletes.loops.push(id);
+        savePendingDeletes();
+      }
+      saveState();
+      closeEdit();
+      render();
+      showToast('Deleted locally (tap Sync to update cloud)', false);
+    });
+
+    document.getElementById('cancelEditBtn').addEventListener('click', closeEdit);
+    document.getElementById('editBackdrop').addEventListener('click', (e) => {
+      if (e.target.id === 'editBackdrop') closeEdit();
+    });
+
+    // ---- Capture & Folders ----
+    document.getElementById('captureForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('captureInput');
+      const title = input.value.trim();
+      if (!title) return;
+      STATE.loops.unshift({
+        id: makeId('loop'),
+        title,
+        importance: 3,
+        progress: 0,
+        note: '',
+        archived: false,
+        folderId: activeFolderId || null,
+        updatedAt: new Date().toISOString()
+      });
+      input.value = '';
+      saveState();
+      render();
+    });
+
+    document.getElementById('backFolderBtn').addEventListener('click', () => {
+      activeFolderId = null;
+      render();
+    });
+
+    document.getElementById('renameFolderBtn').addEventListener('click', () => {
+      const folder = STATE.folders.find((f) => f.id === activeFolderId);
+      if (!folder) return;
+      const next = prompt('Rename folder:', folder.name);
+      if (next && next.trim()) {
+        folder.name = next.trim();
+        folder.updatedAt = new Date().toISOString();
+        saveState();
+        render();
+      }
+    });
+
+    document.getElementById('deleteFolderBtn').addEventListener('click', () => {
+      if (!activeFolderId) return;
+      const id = activeFolderId;
+      STATE.loops.forEach((l) => {
+        if (l.folderId === id) {
+          l.folderId = null;
+          l.updatedAt = new Date().toISOString();
+        }
+      });
+      STATE.folders = STATE.folders.filter((f) => f.id !== id);
+      if (!pendingDeletes.folders.includes(id)) {
+        pendingDeletes.folders.push(id);
+        savePendingDeletes();
+      }
+      activeFolderId = null;
+      saveState();
+      render();
+      showToast('Folder removed (loops kept on home screen)', false);
+    });
+
+    document.getElementById('newFolderBtn').addEventListener('click', () => {
+      const name = prompt('Folder name:');
+      if (!name || !name.trim()) return;
+      STATE.folders.push({
+        id: makeId('folder'),
+        name: name.trim(),
+        updatedAt: new Date().toISOString()
+      });
+      saveState();
+      render();
+      document.getElementById('archiveBackdrop').classList.remove('open');
+    });
+
+    // ---- Voice input ----
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const voiceBtn = document.getElementById('voiceBtn');
+    const captureInput = document.getElementById('captureInput');
+
+    if (!SpeechRecognition) {
+      voiceBtn.hidden = true;
+    } else {
+      const recognition = new SpeechRecognition();
+      recognition.lang = navigator.language || 'en-IN';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+
+      voiceBtn.addEventListener('click', () => {
+        try {
+          voiceBtn.textContent = '...';
+          recognition.start();
+        } catch {}
+      });
+
+      recognition.addEventListener('result', (event) => {
+        const transcript = event.results?.[0]?.[0]?.transcript?.trim();
+        if (transcript) {
+          captureInput.value = transcript;
+          captureInput.focus();
+        }
+      });
+
+      recognition.addEventListener('end', () => { voiceBtn.textContent = 'Mic'; });
+      recognition.addEventListener('error', () => {
+        voiceBtn.textContent = 'Mic';
+        showToast('Voice input unavailable', false);
+      });
+    }
+
+    document.getElementById('sortSelect').addEventListener('change', (e) => {
+      sortMode = e.target.value;
+      render();
+    });
+
+    // ---- Archive & Backup ----
+    function openArchive() {
+      const archived = STATE.loops.filter((l) => l.archived);
+      const list = document.getElementById('archiveList');
+      list.innerHTML = archived.length
+        ? archived.map((l) => `
+            <div class="archive-item">
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(l.title)}</span>
+              <div style="display:flex;gap:6px;">
+                <button class="ghost-btn" data-reopen="${l.id}" type="button">Reopen</button>
+                <button class="danger-btn" data-perm-del="${l.id}" type="button">Del</button>
+              </div>
+            </div>
+          `).join('')
+        : '<div class="empty" style="padding:18px 0;">No closed loops yet.</div>';
+
+      list.querySelectorAll('[data-reopen]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const item = STATE.loops.find((l) => l.id === btn.dataset.reopen);
+          if (item) {
+            item.archived = false;
+            item.progress = item.progress >= 1 ? 0.75 : item.progress;
+            item.updatedAt = new Date().toISOString();
+            saveState();
+            openArchive();
+            render();
+          }
+        });
+      });
+
+      list.querySelectorAll('[data-perm-del]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.permDel;
+          STATE.loops = STATE.loops.filter((l) => l.id !== id);
+          if (!pendingDeletes.loops.includes(id)) {
+            pendingDeletes.loops.push(id);
+            savePendingDeletes();
+          }
+          saveState();
+          openArchive();
+          render();
+        });
+      });
+
+      document.getElementById('archiveBackdrop').classList.add('open');
+    }
+
+    document.getElementById('openArchiveBtn').addEventListener('click', openArchive);
+    document.getElementById('closeArchiveBtn').addEventListener('click', () => {
+      document.getElementById('archiveBackdrop').classList.remove('open');
+    });
+    document.getElementById('archiveBackdrop').addEventListener('click', (e) => {
+      if (e.target.id === 'archiveBackdrop') {
+        document.getElementById('archiveBackdrop').classList.remove('open');
+      }
+    });
+
+    document.getElementById('exportJsonBtn').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(STATE, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'open-loops-backup.json';
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById('importJsonInput').addEventListener('change', (e) => {
+      const input = e.target;
+      const file = input.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(String(reader.result));
+          if (Array.isArray(data)) {
+            STATE = { loops: data.map(normalizeLoop), folders: [] };
+          } else if (data && Array.isArray(data.loops)) {
+            STATE = {
+              loops: data.loops.map(normalizeLoop),
+              folders: Array.isArray(data.folders) ? data.folders : []
+            };
+          } else {
+            showToast('Invalid backup file', false);
+            return;
+          }
+          saveState();
+          render();
+          openArchive();
+          showToast('Backup imported', false);
+        } catch {
+          showToast('Could not read JSON file', false);
+        } finally {
+          input.value = '';
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    // ---- Sync Drawer & Auth ----
+    document.getElementById('syncBtn').addEventListener('click', () => {
+      updateSyncIndicator();
+      document.getElementById('syncBackdrop').classList.add('open');
+    });
+    document.getElementById('closeSyncBtn').addEventListener('click', () => {
+      document.getElementById('syncBackdrop').classList.remove('open');
+    });
+    document.getElementById('syncBackdrop').addEventListener('click', (e) => {
+      if (e.target.id === 'syncBackdrop') {
+        document.getElementById('syncBackdrop').classList.remove('open');
+      }
+    });
+
+    const showAgentToggle = document.getElementById('showAgentApiToggle');
+    const agentApiCard = document.getElementById('agentApiCard');
+    const savedToggle = localStorage.getItem(AGENT_TOGGLE_KEY) === 'true';
+    showAgentToggle.checked = savedToggle;
+    agentApiCard.hidden = !savedToggle;
+    showAgentToggle.addEventListener('change', () => {
+      localStorage.setItem(AGENT_TOGGLE_KEY, String(showAgentToggle.checked));
+      agentApiCard.hidden = !showAgentToggle.checked;
+    });
+
+    document.getElementById('signInBtn').addEventListener('click', async () => {
+      if (!supabaseClient) return showToast('Supabase key not configured', false);
+      const email = document.getElementById('authEmail').value.trim();
+      const password = document.getElementById('authPassword').value;
+      const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+      if (error) return showToast(error.message, false);
+      showToast('Signed in — syncing...', false);
+    });
+
+    document.getElementById('signUpBtn').addEventListener('click', async () => {
+      if (!supabaseClient) return showToast('Supabase key not configured', false);
+      const email = document.getElementById('authEmail').value.trim();
+      const password = document.getElementById('authPassword').value;
+      const { error } = await supabaseClient.auth.signUp({ email, password });
+      if (error) return showToast(error.message, false);
+      showToast('Account created — check email if required', false);
+    });
+
+    document.getElementById('syncNowBtn').addEventListener('click', () => syncWithCloud(false));
+
+    document.getElementById('signOutBtn').addEventListener('click', async () => {
+      if (!supabaseClient) return;
+      await supabaseClient.auth.signOut();
+      currentUser = null;
+      updateSyncIndicator();
+      showToast('Signed out', false);
+    });
+
+    if (supabaseClient) {
+      supabaseClient.auth.onAuthStateChange((event, session) => {
+        currentUser = session?.user || null;
+        updateSyncIndicator();
+        if (currentUser && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) {
+          syncWithCloud(true);
+        }
+      });
+    }
+
+    // ---- Toast & Undo ----
+    function showToast(msg, showUndo = true) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toastText').textContent = msg;
+      document.getElementById('undoBtn').hidden = !showUndo;
+      toast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove('show'), 4000);
+    }
+
+    document.getElementById('undoBtn').addEventListener('click', () => {
+      if (!lastClosed) return;
+      const item = STATE.loops.find((l) => l.id === lastClosed.id);
+      if (item) {
+        item.archived = lastClosed.prevArchived;
+        item.progress = lastClosed.prevProgress;
+        item.updatedAt = new Date().toISOString();
+        saveState();
+        render();
+      }
+      lastClosed = null;
+      document.getElementById('toast').classList.remove('show');
+    });
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+    updateSyncIndicator();
+    render();
+  </script>
+</body>
+</html>

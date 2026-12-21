@@ -590,6 +590,7 @@
       const LAST_SYNC_KEY = 'open_loops_last_sync';
       const RACETRACK_PATH = 'M 110 14 L 58 14 A 34 34 0 0 0 58 82 L 162 82 A 34 34 0 0 0 162 14 Z';
       const RACETRACK_LENGTH = 422;
+      const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
       const SUPABASE_URL = 'https://xiwluvtnwtblkeeexwqf.supabase.co';
       const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_zNeemj_szng8Vi_vuJ5ZBA_yqZ3VIw2';
@@ -629,7 +630,15 @@
         if (window.crypto && typeof window.crypto.randomUUID === 'function') {
           return window.crypto.randomUUID();
         }
-        return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+        return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+          const r = (Math.random() * 16) | 0;
+          const v = c === 'x' ? r : (r & 0x3) | 0x8;
+          return v.toString(16);
+        });
+      }
+
+      function isUuid(val) {
+        return typeof val === 'string' && UUID_RE.test(val);
       }
 
       function nowIso() {
@@ -672,6 +681,42 @@
         toastTimer = setTimeout(() => {
           toast.classList.add('hidden');
         }, undoCallback ? 5000 : 3000);
+      }
+
+      // =====================================================================
+      // LEGACY ID MIGRATION (SUPABASE UUID COMPATIBILITY)
+      // =====================================================================
+      function migrateLegacyIdsToUuid() {
+        let changed = false;
+        const folderIdMap = new Map();
+
+        STATE.folders = STATE.folders.map((f) => {
+          if (isUuid(f.id)) return f;
+          changed = true;
+          const newId = generateId('fld');
+          folderIdMap.set(f.id, newId);
+          return { ...f, id: newId, updatedAt: nowIso() };
+        });
+
+        STATE.loops = STATE.loops.map((l) => {
+          let next = l;
+          if (!isUuid(next.id)) {
+            changed = true;
+            next = { ...next, id: generateId('loop'), updatedAt: nowIso() };
+          }
+          if (next.folderId) {
+            if (folderIdMap.has(next.folderId)) {
+              changed = true;
+              next = { ...next, folderId: folderIdMap.get(next.folderId), updatedAt: nowIso() };
+            } else if (!isUuid(next.folderId)) {
+              changed = true;
+              next = { ...next, folderId: null, updatedAt: nowIso() };
+            }
+          }
+          return next;
+        });
+
+        if (changed) saveState();
       }
 
       // =====================================================================
@@ -726,6 +771,8 @@
           STATE.loops = [];
           STATE.folders = [];
         }
+
+        migrateLegacyIdsToUuid();
       }
 
       function saveState() {
@@ -874,6 +921,7 @@
 
       async function syncWithCloud(silent = false) {
         if (!sb || !currentUser || isSyncing) return;
+        migrateLegacyIdsToUuid();
         isSyncing = true;
         updateSyncUi();
 
@@ -899,7 +947,7 @@
             title: l.title,
             importance: Math.min(5, Math.max(1, Number(l.importance) || 3)),
             progress: Math.min(100, Math.max(0, Number(l.progress) || 0)),
-            folder_id: l.folderId || null,
+            folder_id: isUuid(l.folderId) ? l.folderId : null,
             archived: Boolean(l.archived),
             created_at: l.createdAt || nowIso(),
             updated_at: l.updatedAt || nowIso()
@@ -1599,6 +1647,7 @@
               showToast('Invalid JSON format');
               return;
             }
+            migrateLegacyIdsToUuid();
             saveState();
             renderArchiveModal();
             renderAll();

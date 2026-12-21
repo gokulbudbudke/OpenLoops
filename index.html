@@ -613,6 +613,10 @@
         return Number.isFinite(t) ? t : 0;
       }
 
+      function isDeleted(item) {
+        return Boolean(item && item.deletedAt);
+      }
+
       function escapeHtml(str) {
         return String(str || '')
           .replace(/&/g, '&amp;')
@@ -685,8 +689,35 @@
         }
       }
 
+      function markDeleted(type, id) {
+        if (!isUuid(id)) return;
+        const ts = nowIso();
+        const list = type === 'folders' ? STATE.folders : STATE.loops;
+        const existing = list.find((item) => item.id === id);
+        if (existing) {
+          existing.deletedAt = ts;
+          existing.updatedAt = ts;
+        } else if (type === 'folders') {
+          STATE.folders.push({ id, name: '', createdAt: ts, updatedAt: ts, deletedAt: ts });
+        } else {
+          STATE.loops.push({
+            id,
+            title: '',
+            importance: 3,
+            progress: 0,
+            folderId: null,
+            archived: true,
+            createdAt: ts,
+            updatedAt: ts,
+            deletedAt: ts
+          });
+        }
+        queueDelete(type, id);
+      }
+
       function hasPendingDeletes() {
-        return pendingDeletes.loops.length > 0 || pendingDeletes.folders.length > 0;
+        const hasTombstones = STATE.loops.some(isDeleted) || STATE.folders.some(isDeleted);
+        return hasTombstones || pendingDeletes.loops.length > 0 || pendingDeletes.folders.length > 0;
       }
 
       function syncAgentApiVisibility() {
@@ -712,15 +743,15 @@
         const folderIdMap = new Map();
 
         STATE.folders = STATE.folders.map((f) => {
-          if (isUuid(f.id)) return f;
+          if (isUuid(f.id)) return { ...f, deletedAt: f.deletedAt || null };
           changed = true;
           const newId = generateId();
           folderIdMap.set(f.id, newId);
-          return { ...f, id: newId, updatedAt: nowIso() };
+          return { ...f, id: newId, updatedAt: nowIso(), deletedAt: f.deletedAt || null };
         });
 
         STATE.loops = STATE.loops.map((l) => {
-          let next = l;
+          let next = { ...l, deletedAt: l.deletedAt || null };
           if (!isUuid(next.id)) {
             changed = true;
             next = { ...next, id: generateId(), updatedAt: nowIso() };
@@ -752,7 +783,8 @@
               archived: false,
               folderId: null,
               createdAt: nowIso(),
-              updatedAt: nowIso()
+              updatedAt: nowIso(),
+              deletedAt: null
             }];
             STATE.folders = [];
             saveState();
@@ -769,17 +801,20 @@
               archived: l.archived === true || l.status === 'archived',
               folderId: l.folderId || null,
               createdAt: l.createdAt || nowIso(),
-              updatedAt: l.updatedAt || l.createdAt || nowIso()
+              updatedAt: l.updatedAt || l.createdAt || nowIso(),
+              deletedAt: l.deletedAt || null
             }));
             STATE.folders = [];
           } else if (parsed && typeof parsed === 'object') {
             STATE.loops = (Array.isArray(parsed.loops) ? parsed.loops : []).map((l) => ({
               ...l,
-              updatedAt: l.updatedAt || l.createdAt || nowIso()
+              updatedAt: l.updatedAt || l.createdAt || nowIso(),
+              deletedAt: l.deletedAt || null
             }));
             STATE.folders = (Array.isArray(parsed.folders) ? parsed.folders : []).map((f) => ({
               ...f,
-              updatedAt: f.updatedAt || f.createdAt || nowIso()
+              updatedAt: f.updatedAt || f.createdAt || nowIso(),
+              deletedAt: f.deletedAt || null
             }));
           }
         } catch (err) {
@@ -919,20 +954,35 @@
         showToast('Signed out (local loops kept)');
       }
 
-      function mergeByUpdatedAt(localItems, remoteItems, normalizer, deletedIds = []) {
-        const deletedSet = new Set(deletedIds);
+      function mergeTombstoneAware(localItems, remoteItems, normalizer) {
         const map = new Map();
+
         for (const item of localItems) {
-          if (!deletedSet.has(item.id)) map.set(item.id, item);
+          map.set(item.id, { ...item, deletedAt: item.deletedAt || null });
         }
+
         for (const raw of remoteItems) {
           const remote = normalizer(raw);
-          if (deletedSet.has(remote.id)) continue;
           const local = map.get(remote.id);
-          if (!local || toMs(remote.updatedAt) >= toMs(local.updatedAt)) {
+          if (!local) {
+            map.set(remote.id, remote);
+            continue;
+          }
+
+          const localDel = toMs(local.deletedAt);
+          const remoteDel = toMs(remote.deletedAt);
+          const localUpd = Math.max(toMs(local.updatedAt), localDel);
+          const remoteUpd = Math.max(toMs(remote.updatedAt), remoteDel);
+
+          if (remoteDel > localUpd) {
+            map.set(remote.id, { ...local, ...remote, deletedAt: remote.deletedAt, updatedAt: remote.deletedAt });
+          } else if (localDel > remoteUpd) {
+            map.set(remote.id, { ...remote, ...local, deletedAt: local.deletedAt, updatedAt: local.deletedAt });
+          } else if (remoteUpd >= localUpd) {
             map.set(remote.id, remote);
           }
         }
+
         return Array.from(map.values());
       }
 
@@ -945,26 +995,18 @@
         try {
           const uid = currentUser.id;
 
-          if (pendingDeletes.loops.length > 0) {
-            const { error } = await sb
-              .from('loops')
-              .delete()
-              .eq('user_id', uid)
-              .in('id', pendingDeletes.loops);
-            if (error) throw error;
-            pendingDeletes.loops = [];
-            savePendingDeletes();
+          // Apply any legacy pending-delete IDs as tombstones if not already marked
+          for (const id of pendingDeletes.loops) {
+            const existing = STATE.loops.find((l) => l.id === id);
+            if (!existing || !existing.deletedAt) {
+              markDeleted('loops', id);
+            }
           }
-
-          if (pendingDeletes.folders.length > 0) {
-            const { error } = await sb
-              .from('folders')
-              .delete()
-              .eq('user_id', uid)
-              .in('id', pendingDeletes.folders);
-            if (error) throw error;
-            pendingDeletes.folders = [];
-            savePendingDeletes();
+          for (const id of pendingDeletes.folders) {
+            const existing = STATE.folders.find((f) => f.id === id);
+            if (!existing || !existing.deletedAt) {
+              markDeleted('folders', id);
+            }
           }
 
           const [foldersRes, loopsRes] = await Promise.all([
@@ -974,14 +1016,15 @@
           if (foldersRes.error) throw foldersRes.error;
           if (loopsRes.error) throw loopsRes.error;
 
-          STATE.folders = mergeByUpdatedAt(STATE.folders, foldersRes.data || [], (r) => ({
+          STATE.folders = mergeTombstoneAware(STATE.folders, foldersRes.data || [], (r) => ({
             id: r.id,
             name: r.name,
             createdAt: r.created_at || nowIso(),
-            updatedAt: r.updated_at || r.created_at || nowIso()
+            updatedAt: r.updated_at || r.created_at || nowIso(),
+            deletedAt: r.deleted_at || null
           }));
 
-          STATE.loops = mergeByUpdatedAt(STATE.loops, loopsRes.data || [], (r) => ({
+          STATE.loops = mergeTombstoneAware(STATE.loops, loopsRes.data || [], (r) => ({
             id: r.id,
             title: r.title,
             importance: Math.min(5, Math.max(1, Number(r.importance) || 3)),
@@ -989,7 +1032,8 @@
             folderId: r.folder_id || null,
             archived: Boolean(r.archived),
             createdAt: r.created_at || nowIso(),
-            updatedAt: r.updated_at || r.created_at || nowIso()
+            updatedAt: r.updated_at || r.created_at || nowIso(),
+            deletedAt: r.deleted_at || null
           }));
 
           const folderRows = STATE.folders.map((f) => ({
@@ -997,7 +1041,8 @@
             user_id: uid,
             name: f.name,
             created_at: f.createdAt || nowIso(),
-            updated_at: f.updatedAt || nowIso()
+            updated_at: f.updatedAt || nowIso(),
+            deleted_at: f.deletedAt || null
           }));
           if (folderRows.length > 0) {
             const { error } = await sb.from('folders').upsert(folderRows, { onConflict: 'id' });
@@ -1013,13 +1058,16 @@
             folder_id: isUuid(l.folderId) ? l.folderId : null,
             archived: Boolean(l.archived),
             created_at: l.createdAt || nowIso(),
-            updated_at: l.updatedAt || nowIso()
+            updated_at: l.updatedAt || nowIso(),
+            deleted_at: l.deletedAt || null
           }));
           if (loopRows.length > 0) {
             const { error } = await sb.from('loops').upsert(loopRows, { onConflict: 'id' });
             if (error) throw error;
           }
 
+          pendingDeletes = { loops: [], folders: [] };
+          savePendingDeletes();
           saveState();
           localStorage.setItem(LAST_SYNC_KEY, nowIso());
           renderAll();
@@ -1177,9 +1225,11 @@
       }
 
       function renderAll() {
-        const openLoops = STATE.loops.filter((l) => !l.archived);
-        const archivedCount = STATE.loops.filter((l) => l.archived).length;
-        const folderCount = STATE.folders.length;
+        const activeLoops = STATE.loops.filter((l) => !isDeleted(l));
+        const activeFolders = STATE.folders.filter((f) => !isDeleted(f));
+        const openLoops = activeLoops.filter((l) => !l.archived);
+        const archivedCount = activeLoops.filter((l) => l.archived).length;
+        const folderCount = activeFolders.length;
 
         document.getElementById('statusSummary').textContent =
           `${openLoops.length} open ${openLoops.length === 1 ? 'loop' : 'loops'} · ${folderCount} ${folderCount === 1 ? 'folder' : 'folders'}`;
@@ -1188,15 +1238,15 @@
         const homeGrid = document.getElementById('homeGrid');
         const emptyState = document.getElementById('emptyState');
 
-        const standaloneLoops = openLoops.filter((l) => !l.folderId || !STATE.folders.some((f) => f.id === l.folderId));
-        const folderCardsHtml = STATE.folders.map((folder) => {
+        const standaloneLoops = openLoops.filter((l) => !l.folderId || !activeFolders.some((f) => f.id === l.folderId));
+        const folderCardsHtml = activeFolders.map((folder) => {
           const inFolder = openLoops.filter((l) => l.folderId === folder.id);
           return buildFolderTileHtml(folder, inFolder);
         }).join('');
         const standaloneHtml = standaloneLoops.map(buildLoopCardHtml).join('');
 
         homeGrid.innerHTML = folderCardsHtml + standaloneHtml;
-        emptyState.classList.toggle('hidden', STATE.folders.length > 0 || standaloneLoops.length > 0);
+        emptyState.classList.toggle('hidden', activeFolders.length > 0 || standaloneLoops.length > 0);
 
         homeGrid.querySelectorAll('.folder-tile').forEach((btn) => {
           btn.addEventListener('click', () => openFolderOverlay(btn.dataset.folderId));
@@ -1211,7 +1261,7 @@
       }
 
       function renderFolderOverlay() {
-        const folder = STATE.folders.find((f) => f.id === activeFolderId);
+        const folder = STATE.folders.find((f) => f.id === activeFolderId && !isDeleted(f));
         const overlay = document.getElementById('folderOverlay');
         if (!folder) {
           activeFolderId = null;
@@ -1219,7 +1269,7 @@
           return;
         }
 
-        const inFolder = STATE.loops.filter((l) => !l.archived && l.folderId === folder.id);
+        const inFolder = STATE.loops.filter((l) => !isDeleted(l) && !l.archived && l.folderId === folder.id);
         document.getElementById('folderOverlayTitle').textContent = folder.name;
         document.getElementById('folderOverlayCount').textContent =
           `${inFolder.length} ${inFolder.length === 1 ? 'loop' : 'loops'}`;
@@ -1351,12 +1401,12 @@
 
         if (!targetEl) return;
 
-        const draggedLoop = STATE.loops.find((l) => l.id === loopId);
+        const draggedLoop = STATE.loops.find((l) => l.id === loopId && !isDeleted(l));
         if (!draggedLoop) return;
 
         if (targetEl.classList.contains('folder-tile')) {
           const folderId = targetEl.dataset.folderId;
-          const folder = STATE.folders.find((f) => f.id === folderId);
+          const folder = STATE.folders.find((f) => f.id === folderId && !isDeleted(f));
           if (folder) {
             draggedLoop.folderId = folderId;
             draggedLoop.updatedAt = nowIso();
@@ -1366,10 +1416,10 @@
           }
         } else if (targetEl.classList.contains('loop-card')) {
           const otherLoopId = targetEl.dataset.loopId;
-          const otherLoop = STATE.loops.find((l) => l.id === otherLoopId);
+          const otherLoop = STATE.loops.find((l) => l.id === otherLoopId && !isDeleted(l));
           if (otherLoop && otherLoop.id !== draggedLoop.id) {
             const ts = nowIso();
-            const newFolder = { id: generateId(), name: 'New Folder', createdAt: ts, updatedAt: ts };
+            const newFolder = { id: generateId(), name: 'New Folder', createdAt: ts, updatedAt: ts, deletedAt: null };
             STATE.folders.push(newFolder);
             otherLoop.folderId = newFolder.id;
             otherLoop.updatedAt = ts;
@@ -1414,7 +1464,7 @@
       function populateFolderSelect(selectedFolderId) {
         const select = document.getElementById('loopFolderSelect');
         let html = `<option value="">None (Home screen)</option>`;
-        STATE.folders.forEach((f) => {
+        STATE.folders.filter((f) => !isDeleted(f)).forEach((f) => {
           const sel = f.id === selectedFolderId ? 'selected' : '';
           html += `<option value="${escapeHtml(f.id)}" ${sel}>${escapeHtml(f.name)}</option>`;
         });
@@ -1423,7 +1473,7 @@
 
       function openLoopModal(loopId = null, defaultFolderId = null) {
         editingLoopId = loopId;
-        const loop = loopId ? STATE.loops.find((l) => l.id === loopId) : null;
+        const loop = loopId ? STATE.loops.find((l) => l.id === loopId && !isDeleted(l)) : null;
         document.getElementById('loopModalHeading').textContent = loop ? 'Edit Loop' : 'New Loop';
         document.getElementById('loopTitleInput').value = loop ? loop.title : '';
         const progress = loop ? loop.progress : 0;
@@ -1455,7 +1505,7 @@
         const ts = nowIso();
 
         if (editingLoopId) {
-          const loop = STATE.loops.find((l) => l.id === editingLoopId);
+          const loop = STATE.loops.find((l) => l.id === editingLoopId && !isDeleted(l));
           if (!loop) return;
           loop.title = title;
           loop.importance = editingLoopImportance;
@@ -1483,7 +1533,8 @@
             archived: false,
             folderId,
             createdAt: ts,
-            updatedAt: ts
+            updatedAt: ts,
+            deletedAt: null
           });
           saveState();
           closeLoopModal();
@@ -1505,7 +1556,7 @@
           renderAll();
           showToast(`Closed "${loop.title}"`, () => {
             if (!lastClosedLoopSnapshot) return;
-            const target = STATE.loops.find((l) => l.id === lastClosedLoopSnapshot.id);
+            const target = STATE.loops.find((l) => l.id === lastClosedLoopSnapshot.id && !isDeleted(l));
             if (target) {
               target.archived = false;
               target.progress = Math.min(95, lastClosedLoopSnapshot.prevProgress);
@@ -1525,7 +1576,7 @@
         renamingFolderId = folderId || activeFolderId;
         const input = document.getElementById('folderNameInput');
         if (mode === 'rename') {
-          const folder = STATE.folders.find((f) => f.id === renamingFolderId);
+          const folder = STATE.folders.find((f) => f.id === renamingFolderId && !isDeleted(f));
           document.getElementById('folderModalHeading').textContent = 'Rename Folder';
           input.value = folder ? folder.name : '';
         } else {
@@ -1548,7 +1599,7 @@
         }
         const ts = nowIso();
         if (folderModalMode === 'rename' && renamingFolderId) {
-          const folder = STATE.folders.find((f) => f.id === renamingFolderId);
+          const folder = STATE.folders.find((f) => f.id === renamingFolderId && !isDeleted(f));
           if (folder) {
             folder.name = name;
             folder.updatedAt = ts;
@@ -1556,7 +1607,7 @@
         } else {
           const newId = generateId();
           clearQueuedDelete('folders', newId);
-          STATE.folders.push({ id: newId, name, createdAt: ts, updatedAt: ts });
+          STATE.folders.push({ id: newId, name, createdAt: ts, updatedAt: ts, deletedAt: null });
         }
         saveState();
         closeFolderModal();
@@ -1565,7 +1616,7 @@
 
       function deleteActiveFolder() {
         if (!activeFolderId) return;
-        const folder = STATE.folders.find((f) => f.id === activeFolderId);
+        const folder = STATE.folders.find((f) => f.id === activeFolderId && !isDeleted(f));
         const ts = nowIso();
         STATE.loops.forEach((l) => {
           if (l.folderId === activeFolderId) {
@@ -1573,8 +1624,7 @@
             l.updatedAt = ts;
           }
         });
-        STATE.folders = STATE.folders.filter((f) => f.id !== activeFolderId);
-        queueDelete('folders', activeFolderId);
+        markDeleted('folders', activeFolderId);
         saveState();
         closeFolderOverlay();
         renderAll();
@@ -1583,7 +1633,7 @@
 
       function renderArchiveModal() {
         const list = document.getElementById('archiveList');
-        const archived = STATE.loops.filter((l) => l.archived);
+        const archived = STATE.loops.filter((l) => !isDeleted(l) && l.archived);
 
         if (archived.length === 0) {
           list.innerHTML = `<p class="text-center text-muted text-sm py-10">No closed loops yet.</p>`;
@@ -1611,7 +1661,7 @@
 
         list.querySelectorAll('[data-restore-id]').forEach((btn) => {
           btn.addEventListener('click', () => {
-            const loop = STATE.loops.find((l) => l.id === btn.dataset.restoreId);
+            const loop = STATE.loops.find((l) => l.id === btn.dataset.restoreId && !isDeleted(l));
             if (!loop) return;
             loop.archived = false;
             loop.progress = Math.min(loop.progress, 90);
@@ -1626,8 +1676,7 @@
         list.querySelectorAll('[data-perm-delete-id]').forEach((btn) => {
           btn.addEventListener('click', () => {
             const targetId = btn.dataset.permDeleteId;
-            STATE.loops = STATE.loops.filter((l) => l.id !== targetId);
-            queueDelete('loops', targetId);
+            markDeleted('loops', targetId);
             saveState();
             renderArchiveModal();
             renderAll();
@@ -1637,7 +1686,9 @@
       }
 
       function exportJson() {
-        const blob = new Blob([JSON.stringify({ version: 2, loops: STATE.loops, folders: STATE.folders }, null, 2)], { type: 'application/json' });
+        const exportLoops = STATE.loops.filter((l) => !isDeleted(l));
+        const exportFolders = STATE.folders.filter((f) => !isDeleted(f));
+        const blob = new Blob([JSON.stringify({ version: 2, loops: exportLoops, folders: exportFolders }, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -1653,11 +1704,11 @@
             const data = JSON.parse(String(reader.result));
             const ts = nowIso();
             if (Array.isArray(data)) {
-              STATE.loops = data.map((l) => ({ ...l, updatedAt: l.updatedAt || ts }));
+              STATE.loops = data.map((l) => ({ ...l, updatedAt: l.updatedAt || ts, deletedAt: l.deletedAt || null }));
               STATE.folders = [];
             } else if (data && Array.isArray(data.loops)) {
-              STATE.loops = data.loops.map((l) => ({ ...l, updatedAt: l.updatedAt || ts }));
-              STATE.folders = (Array.isArray(data.folders) ? data.folders : []).map((f) => ({ ...f, updatedAt: f.updatedAt || ts }));
+              STATE.loops = data.loops.map((l) => ({ ...l, updatedAt: l.updatedAt || ts, deletedAt: l.deletedAt || null }));
+              STATE.folders = (Array.isArray(data.folders) ? data.folders : []).map((f) => ({ ...f, updatedAt: f.updatedAt || ts, deletedAt: f.deletedAt || null }));
             } else {
               showToast('Invalid JSON format');
               return;
@@ -1675,7 +1726,7 @@
       }
 
       let recognition = null;
-      let activeVoiceMode = null; // 'home' | 'modal' | null
+      let activeVoiceMode = null;
 
       function resetVoiceUi() {
         const micBtn = document.getElementById('btnMic');
@@ -1755,7 +1806,8 @@
               archived: false,
               folderId: activeFolderId || null,
               createdAt: ts,
-              updatedAt: ts
+              updatedAt: ts,
+              deletedAt: null
             });
             saveState();
             renderAll();
@@ -1828,15 +1880,14 @@
         document.getElementById('btnCloseLoopModal').addEventListener('click', closeLoopModal);
         document.getElementById('btnSaveLoop').addEventListener('click', saveLoopFromModal);
         document.getElementById('btnCloseArchiveLoop').addEventListener('click', () => {
-          const loop = STATE.loops.find((l) => l.id === editingLoopId);
+          const loop = STATE.loops.find((l) => l.id === editingLoopId && !isDeleted(l));
           closeLoopModal();
           if (loop) archiveLoopWithAnimation(loop);
         });
         document.getElementById('btnDeleteLoop').addEventListener('click', () => {
           if (!editingLoopId) return;
           const deletedId = editingLoopId;
-          STATE.loops = STATE.loops.filter((l) => l.id !== deletedId);
-          queueDelete('loops', deletedId);
+          markDeleted('loops', deletedId);
           saveState();
           closeLoopModal();
           renderAll();

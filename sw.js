@@ -1,4 +1,4 @@
-const CACHE_NAME = 'open-loops-v2';
+const CACHE_NAME = 'open-loops-v3';
 const ASSETS = [
   './',
   './index.html',

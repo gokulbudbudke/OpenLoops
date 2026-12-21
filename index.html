@@ -263,7 +263,7 @@
     <div class="surface-panel w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl border max-h-[90vh] overflow-y-auto p-5 sm:p-6">
       <div class="flex items-center justify-between gap-3 mb-4">
         <div>
-          <h2 class="text-xl sm:text-2xl font-extrabold text-primary">Cloud Sync & Agents</h2>
+          <h2 class="text-xl sm:text-2xl font-extrabold text-primary">Cloud Sync</h2>
           <p id="accountStatusText" class="text-xs sm:text-sm text-muted mt-0.5">Offline mode (localStorage only)</p>
         </div>
         <button id="btnCloseSyncModal" type="button"
@@ -309,7 +309,14 @@
           Sync Now (Push & Merge)
         </button>
 
-        <div class="surface-subtle p-4 rounded-2xl border space-y-3">
+        <!-- Show Agent API Toggle Switch (off by default) -->
+        <div class="surface-subtle px-4 py-3 rounded-2xl border flex items-center justify-between gap-3">
+          <label for="agentApiToggle" class="text-xs font-bold text-muted uppercase tracking-wide cursor-pointer">Show Agent API</label>
+          <input id="agentApiToggle" type="checkbox" role="switch" aria-checked="false"
+            class="w-5 h-5 accent-teal-700 cursor-pointer" />
+        </div>
+
+        <div id="agentApiPanel" class="hidden surface-subtle p-4 rounded-2xl border space-y-3">
           <div>
             <h3 class="text-sm font-extrabold text-primary">AI Agent Token (<code>ol_live_...</code>)</h3>
             <p class="text-xs text-muted mt-0.5">Scoped only to your loops & folders. Shown once—copy immediately.</p>
@@ -509,6 +516,7 @@
       const STORAGE_KEY = 'open_loops_v2';
       const THEME_KEY = 'open_loops_theme';
       const LAST_SYNC_KEY = 'open_loops_last_sync';
+      const AGENT_UI_KEY = 'ol_show_agent_api';
       const RACETRACK_PATH = 'M 110 14 L 58 14 A 34 34 0 0 0 58 82 L 162 82 A 34 34 0 0 0 162 14 Z';
       const RACETRACK_LENGTH = 422;
       const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -596,6 +604,24 @@
         toastTimer = setTimeout(() => {
           toast.classList.add('hidden');
         }, undoCallback ? 5000 : 3000);
+      }
+
+      function syncAgentApiVisibility() {
+        const toggle = document.getElementById('agentApiToggle');
+        const panel = document.getElementById('agentApiPanel');
+        const tokenBox = document.getElementById('mintedTokenBox');
+        const tokenVal = document.getElementById('mintedTokenValue');
+        if (!toggle || !panel) return;
+
+        const enabled = localStorage.getItem(AGENT_UI_KEY) === '1';
+        toggle.checked = enabled;
+        toggle.setAttribute('aria-checked', String(enabled));
+        panel.classList.toggle('hidden', !enabled);
+
+        if (!enabled) {
+          if (tokenBox) tokenBox.classList.add('hidden');
+          if (tokenVal) tokenVal.textContent = '';
+        }
       }
 
       function migrateLegacyIdsToUuid() {
@@ -724,6 +750,7 @@
           emailEl.textContent = currentUser.email || currentUser.id;
           const lastSync = localStorage.getItem(LAST_SYNC_KEY);
           lastSyncEl.textContent = lastSync ? `Last sync: ${new Date(lastSync).toLocaleTimeString()}` : 'Not synced yet';
+          syncAgentApiVisibility();
         } else {
           dot.className = 'inline-block w-2.5 h-2.5 rounded-full bg-zinc-400';
           label.textContent = 'Sign in';
@@ -1608,6 +1635,15 @@
         document.getElementById('btnSignUpPassword').addEventListener('click', () => handlePasswordAuth('signup'));
         document.getElementById('btnSignOut').addEventListener('click', signOut);
         document.getElementById('btnSyncNow').addEventListener('click', () => syncWithCloud(false));
+
+        const agentApiToggle = document.getElementById('agentApiToggle');
+        if (agentApiToggle) {
+          agentApiToggle.addEventListener('change', () => {
+            localStorage.setItem(AGENT_UI_KEY, agentApiToggle.checked ? '1' : '0');
+            syncAgentApiVisibility();
+          });
+        }
+
         document.getElementById('btnMintToken').addEventListener('click', mintAgentToken);
         document.getElementById('btnCopyToken').addEventListener('click', async () => {
           const val = document.getElementById('mintedTokenValue').textContent || '';
@@ -1681,6 +1717,7 @@
       initTheme();
       loadState();
       bindEvents();
+      syncAgentApiVisibility();
       renderAll();
       initAuth();
     })();

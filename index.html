@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Open Loops</title>
@@ -240,7 +241,7 @@
   <!-- Main App Shell -->
   <div id="app" class="w-full max-w-3xl mx-auto px-3 sm:px-6 pt-4 pb-24 flex-1 flex flex-col">
 
-    <!-- Top Header: Clear, labeled high-contrast actions + Theme toggle -->
+    <!-- Top Header: Clear, labeled high-contrast actions + Account & Theme toggles -->
     <header class="mb-4">
       <div class="flex items-center justify-between gap-2 mb-3">
         <div class="min-w-0">
@@ -248,19 +249,28 @@
           <p id="statusSummary" class="text-xs sm:text-sm font-medium text-muted mt-0.5">Loading…</p>
         </div>
 
-        <!-- Accessible Light / Dark Mode Toggle -->
-        <button id="btnThemeToggle" type="button" aria-label="Switch to dark mode"
-          class="btn-ghost min-h-[42px] px-3 py-2 rounded-2xl border-2 font-semibold text-xs sm:text-sm shadow-sm flex items-center gap-1.5 shrink-0 transition active:scale-[0.97]">
-          <svg id="themeIconSun" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="4"/>
-            <path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/>
-            <path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>
-          </svg>
-          <svg id="themeIconMoon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
-          </svg>
-          <span id="themeToggleLabel">Dark</span>
-        </button>
+        <div class="flex items-center gap-2 shrink-0">
+          <!-- Sync / Account Button -->
+          <button id="btnSyncModal" type="button"
+            class="btn-ghost min-h-[42px] px-3 py-2 rounded-2xl border-2 font-semibold text-xs sm:text-sm shadow-sm flex items-center gap-1.5 transition active:scale-[0.97]">
+            <span id="syncDot" class="inline-block w-2.5 h-2.5 rounded-full bg-zinc-400"></span>
+            <span id="syncBtnLabel">Sync</span>
+          </button>
+
+          <!-- Accessible Light / Dark Mode Toggle -->
+          <button id="btnThemeToggle" type="button" aria-label="Switch to dark mode"
+            class="btn-ghost min-h-[42px] px-3 py-2 rounded-2xl border-2 font-semibold text-xs sm:text-sm shadow-sm flex items-center gap-1.5 transition active:scale-[0.97]">
+            <svg id="themeIconSun" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"/>
+              <path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/>
+              <path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>
+            </svg>
+            <svg id="themeIconMoon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+            </svg>
+            <span id="themeToggleLabel">Dark</span>
+          </button>
+        </div>
       </div>
 
       <!-- Clearly labeled buttons with comfortable tap targets -->
@@ -310,11 +320,89 @@
   </div>
 
   <!-- ===================================================================== -->
+  <!-- ACCOUNT, CLOUD SYNC & AGENT TOKENS MODAL                              -->
+  <!-- ===================================================================== -->
+  <div id="syncModal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 p-0 sm:p-4">
+    <div class="surface-panel w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl border max-h-[90vh] overflow-y-auto p-5 sm:p-6">
+      <div class="flex items-center justify-between gap-3 mb-4">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-extrabold text-primary">Cloud Sync & Agents</h2>
+          <p id="accountStatusText" class="text-xs sm:text-sm text-muted mt-0.5">Offline mode (localStorage only)</p>
+        </div>
+        <button id="btnCloseSyncModal" type="button"
+          class="surface-subtle min-h-[40px] px-4 rounded-xl border font-semibold text-sm">
+          Close
+        </button>
+      </div>
+
+      <!-- Signed-out View: Magic Link Sign-In -->
+      <div id="authSignedOutBox" class="surface-subtle p-4 rounded-2xl border space-y-3">
+        <label for="authEmailInput" class="block text-xs font-bold text-muted uppercase tracking-wide">Sign in with Email Link</label>
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input id="authEmailInput" type="email" placeholder="you@example.com"
+            class="surface-input flex-1 min-h-[46px] px-4 rounded-xl border-2 focus:border-teal-600 focus:outline-none text-sm font-medium" />
+          <button id="btnSendMagicLink" type="button"
+            class="min-h-[46px] px-4 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-bold text-sm shrink-0">
+            Send Link
+          </button>
+        </div>
+        <p id="authFeedback" class="text-xs text-muted"></p>
+      </div>
+
+      <!-- Signed-in View: Sync + Agent Key Minting -->
+      <div id="authSignedInBox" class="hidden space-y-4">
+        <div class="surface-subtle p-4 rounded-2xl border flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <p class="text-xs font-bold text-muted uppercase tracking-wide">Signed in as</p>
+            <p id="signedInEmail" class="text-sm font-bold text-primary truncate"></p>
+            <p id="lastSyncText" class="text-xs text-muted mt-0.5">Not synced yet</p>
+          </div>
+          <button id="btnSignOut" type="button"
+            class="btn-ghost min-h-[40px] px-3 rounded-xl border-2 font-semibold text-xs shrink-0">
+            Sign out
+          </button>
+        </div>
+
+        <button id="btnSyncNow" type="button"
+          class="w-full min-h-[48px] rounded-2xl bg-teal-700 hover:bg-teal-800 text-white font-bold text-sm sm:text-base shadow-sm transition">
+          Sync Now (Push & Merge)
+        </button>
+
+        <!-- Agent Token Generator -->
+        <div class="surface-subtle p-4 rounded-2xl border space-y-3">
+          <div>
+            <h3 class="text-sm font-extrabold text-primary">AI Agent Token (<code>ol_live_...</code>)</h3>
+            <p class="text-xs text-muted mt-0.5">Scoped only to your loops & folders. Shown once—copy immediately.</p>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="tokenLabelInput" type="text" maxlength="40" placeholder="Label (e.g., Calendar Agent)"
+              class="surface-input flex-1 min-h-[44px] px-3.5 rounded-xl border-2 focus:border-teal-600 focus:outline-none text-sm font-medium" />
+            <button id="btnMintToken" type="button"
+              class="badge-solid min-h-[44px] px-4 rounded-xl font-bold text-sm shrink-0">
+              Generate Key
+            </button>
+          </div>
+
+          <div id="mintedTokenBox" class="hidden p-3 rounded-xl border-2 border-teal-600 space-y-2" style="background-color: var(--accent-soft);">
+            <p class="text-xs font-bold text-accent">Copy this key now (won't be shown again):</p>
+            <div class="flex items-center gap-2">
+              <code id="mintedTokenValue" class="text-xs font-mono break-all flex-1 text-primary"></code>
+              <button id="btnCopyToken" type="button"
+                class="min-h-[36px] px-3 rounded-lg bg-teal-700 text-white font-bold text-xs shrink-0">
+                Copy
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
   <!-- EXPANDED FOLDER OVERLAY (Shows only loops inside the selected folder) -->
   <!-- ===================================================================== -->
   <div id="folderOverlay" class="hidden fixed inset-0 z-40 overflow-y-auto" style="background-color: var(--bg);">
     <div class="w-full max-w-3xl mx-auto px-3 sm:px-6 pt-4 pb-24">
-      <!-- Prominent Back button + folder actions -->
       <div class="flex items-center justify-between gap-2 mb-4">
         <button id="btnFolderBack" type="button"
           class="badge-solid min-h-[46px] px-4 py-2.5 rounded-2xl active:scale-[0.98] font-bold text-sm sm:text-base shadow-sm flex items-center gap-1.5 transition">
@@ -346,9 +434,7 @@
         </button>
       </div>
 
-      <div id="folderLoopsGrid" class="compact-grid">
-        <!-- Loops in this folder -->
-      </div>
+      <div id="folderLoopsGrid" class="compact-grid"></div>
 
       <div id="folderEmptyState" class="surface-panel hidden text-center py-12 px-5 rounded-3xl border-2 border-dashed mt-3">
         <p class="text-base font-bold text-primary">This folder is empty</p>
@@ -370,19 +456,16 @@
         </button>
       </div>
 
-      <!-- Large Live Elliptical Preview -->
       <div class="flex justify-center my-2">
         <div id="modalSvgPreview" class="w-52 h-24"></div>
       </div>
 
-      <!-- Title Input -->
       <div class="mt-3">
         <label for="loopTitleInput" class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wide">Loop Title</label>
         <input id="loopTitleInput" type="text" maxlength="80" placeholder="e.g., Pay property tax"
           class="surface-input w-full min-h-[48px] px-4 rounded-2xl border-2 focus:border-teal-600 focus:outline-none text-base font-medium" />
       </div>
 
-      <!-- Progress Slider + Big Easy Preset Buttons -->
       <div class="mt-5">
         <div class="flex items-center justify-between mb-2">
           <label for="loopProgressSlider" class="text-xs font-bold text-muted uppercase tracking-wide">Progress</label>
@@ -394,28 +477,21 @@
           <button type="button" data-prog="25" class="prog-preset surface-subtle min-h-[42px] rounded-xl border-2 font-bold text-xs sm:text-sm">25%</button>
           <button type="button" data-prog="50" class="prog-preset surface-subtle min-h-[42px] rounded-xl border-2 font-bold text-xs sm:text-sm">50%</button>
           <button type="button" data-prog="75" class="prog-preset surface-subtle min-h-[42px] rounded-xl border-2 font-bold text-xs sm:text-sm">75%</button>
-          <button type="button" data-prog="100" class="prog-preset min-h-[42px] rounded-xl border-2 border-teal-600 font-bold text-xs sm:text-sm text-accent" style="background-color: var(--accent-soft);">100%</button>
+          <button type="button" data-prog="100" class="prog-preset surface-subtle min-h-[42px] rounded-xl border-2 border-teal-600 font-bold text-xs sm:text-sm text-accent" style="background-color: var(--accent-soft);">100%</button>
         </div>
       </div>
 
-      <!-- Importance Selector (1 to 5 Dots) -->
       <div class="mt-5">
         <span class="block text-xs font-bold text-muted mb-2 uppercase tracking-wide">Importance</span>
-        <div id="importancePicker" class="grid grid-cols-5 gap-2">
-          <!-- Buttons 1–5 rendered via JS -->
-        </div>
+        <div id="importancePicker" class="grid grid-cols-5 gap-2"></div>
       </div>
 
-      <!-- Folder Assignment -->
       <div class="mt-5">
         <label for="loopFolderSelect" class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wide">Folder</label>
         <select id="loopFolderSelect"
-          class="surface-input w-full min-h-[48px] px-4 rounded-2xl border-2 focus:border-teal-600 focus:outline-none text-sm font-medium">
-          <!-- Populated dynamically -->
-        </select>
+          class="surface-input w-full min-h-[48px] px-4 rounded-2xl border-2 focus:border-teal-600 focus:outline-none text-sm font-medium"></select>
       </div>
 
-      <!-- Modal Action Buttons -->
       <div class="mt-6 flex flex-col gap-2.5">
         <button id="btnSaveLoop" type="button"
           class="w-full min-h-[50px] rounded-2xl bg-teal-700 hover:bg-teal-800 active:scale-[0.98] text-white font-bold text-base shadow-sm transition">
@@ -471,7 +547,6 @@
         </button>
       </div>
 
-      <!-- Export / Import Controls -->
       <div class="surface-subtle p-4 border-b grid grid-cols-2 gap-3" style="border-color: var(--border);">
         <button id="btnExportJson" type="button"
           class="btn-ghost min-h-[44px] px-4 rounded-2xl border-2 font-semibold text-sm">
@@ -483,10 +558,7 @@
         </label>
       </div>
 
-      <!-- Archived Loops List -->
-      <div id="archiveList" class="p-4 overflow-y-auto flex-1 space-y-2.5">
-        <!-- Rendered dynamically -->
-      </div>
+      <div id="archiveList" class="p-4 overflow-y-auto flex-1 space-y-2.5"></div>
     </div>
   </div>
 
@@ -509,8 +581,20 @@
       // =====================================================================
       const STORAGE_KEY = 'open_loops_v2';
       const THEME_KEY = 'open_loops_theme';
+      const LAST_SYNC_KEY = 'open_loops_last_sync';
       const RACETRACK_PATH = 'M 110 14 L 58 14 A 34 34 0 0 0 58 82 L 162 82 A 34 34 0 0 0 162 14 Z';
       const RACETRACK_LENGTH = 422;
+
+      const SUPABASE_URL = 'https://xiwluvtnwtblkeeexwqf.supabase.co';
+      const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_zNeemj_szng8Vi_vuJ5ZBA_yqZ3VIw2';
+      const API_BASE = `${SUPABASE_URL}/functions/v1/api`;
+
+      const sb = (window.supabase && SUPABASE_PUBLISHABLE_KEY !== 'YOUR_PUBLISHABLE_OR_ANON_KEY')
+        ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY)
+        : null;
+
+      let currentUser = null;
+      let isSyncing = false;
 
       const STATE = {
         loops: [],
@@ -520,24 +604,35 @@
       let activeFolderId = null;
       let editingLoopId = null;
       let editingLoopImportance = 3;
-      let folderModalMode = 'create'; // 'create' | 'rename'
+      let folderModalMode = 'create';
       let lastClosedLoopSnapshot = null;
       let toastTimer = null;
 
-      // Cold-to-warm importance color scale (1 = cool blue -> 5 = deep orange)
       const IMPORTANCE_COLORS = {
-        1: '#2563eb', // Blue
-        2: '#0ea5e9', // Sky blue
-        3: '#fbbf24', // Soft amber
-        4: '#fb923c', // Warm orange
-        5: '#ea580c'  // Deep orange
+        1: '#2563eb',
+        2: '#0ea5e9',
+        3: '#fbbf24',
+        4: '#fb923c',
+        5: '#ea580c'
       };
 
       // =====================================================================
       // HELPERS
       // =====================================================================
       function generateId(prefix) {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+          return window.crypto.randomUUID();
+        }
         return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+      }
+
+      function nowIso() {
+        return new Date().toISOString();
+      }
+
+      function toMs(val) {
+        const t = Date.parse(val || 0);
+        return Number.isFinite(t) ? t : 0;
       }
 
       function escapeHtml(str) {
@@ -588,7 +683,8 @@
                 progress: 0,
                 archived: false,
                 folderId: null,
-                createdAt: new Date().toISOString()
+                createdAt: nowIso(),
+                updatedAt: nowIso()
               }
             ];
             STATE.folders = [];
@@ -598,7 +694,6 @@
 
           const parsed = JSON.parse(raw);
           if (Array.isArray(parsed)) {
-            // Migrate legacy flat array format
             STATE.loops = parsed.map((l) => ({
               id: l.id || generateId('loop'),
               title: l.title || 'Untitled',
@@ -606,12 +701,19 @@
               progress: l.progress <= 1 && l.progress > 0 ? Math.round(l.progress * 100) : Math.min(100, Math.max(0, Number(l.progress) || 0)),
               archived: l.archived === true || l.status === 'archived',
               folderId: l.folderId || null,
-              createdAt: l.createdAt || new Date().toISOString()
+              createdAt: l.createdAt || nowIso(),
+              updatedAt: l.updatedAt || l.createdAt || nowIso()
             }));
             STATE.folders = [];
           } else if (parsed && typeof parsed === 'object') {
-            STATE.loops = Array.isArray(parsed.loops) ? parsed.loops : [];
-            STATE.folders = Array.isArray(parsed.folders) ? parsed.folders : [];
+            STATE.loops = (Array.isArray(parsed.loops) ? parsed.loops : []).map((l) => ({
+              ...l,
+              updatedAt: l.updatedAt || l.createdAt || nowIso()
+            }));
+            STATE.folders = (Array.isArray(parsed.folders) ? parsed.folders : []).map((f) => ({
+              ...f,
+              updatedAt: f.updatedAt || f.createdAt || nowIso()
+            }));
           }
         } catch (err) {
           console.error('Failed to load state:', err);
@@ -630,6 +732,225 @@
         } catch (err) {
           console.error('Failed to save state:', err);
           showToast('Storage full or unavailable.');
+        }
+      }
+
+      // =====================================================================
+      // SUPABASE AUTH, CLOUD SYNC & AGENT TOKENS
+      // =====================================================================
+      function updateSyncUi() {
+        const dot = document.getElementById('syncDot');
+        const label = document.getElementById('syncBtnLabel');
+        const accountStatus = document.getElementById('accountStatusText');
+        const signedOutBox = document.getElementById('authSignedOutBox');
+        const signedInBox = document.getElementById('authSignedInBox');
+        const emailEl = document.getElementById('signedInEmail');
+        const lastSyncEl = document.getElementById('lastSyncText');
+
+        if (!sb) {
+          dot.className = 'inline-block w-2.5 h-2.5 rounded-full bg-amber-500';
+          label.textContent = 'Setup';
+          accountStatus.textContent = 'Add your SUPABASE_PUBLISHABLE_KEY in index.html to enable sync.';
+          signedOutBox.classList.remove('hidden');
+          signedInBox.classList.add('hidden');
+          return;
+        }
+
+        if (currentUser) {
+          dot.className = isSyncing
+            ? 'inline-block w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse'
+            : 'inline-block w-2.5 h-2.5 rounded-full bg-teal-500';
+          label.textContent = isSyncing ? 'Syncing' : 'Synced';
+          accountStatus.textContent = 'Cloud sync active';
+          signedOutBox.classList.add('hidden');
+          signedInBox.classList.remove('hidden');
+          emailEl.textContent = currentUser.email || currentUser.id;
+          const lastSync = localStorage.getItem(LAST_SYNC_KEY);
+          lastSyncEl.textContent = lastSync ? `Last sync: ${new Date(lastSync).toLocaleTimeString()}` : 'Not synced yet';
+        } else {
+          dot.className = 'inline-block w-2.5 h-2.5 rounded-full bg-zinc-400';
+          label.textContent = 'Sign in';
+          accountStatus.textContent = 'Offline mode (localStorage only)';
+          signedOutBox.classList.remove('hidden');
+          signedInBox.classList.add('hidden');
+        }
+      }
+
+      async function initAuth() {
+        if (!sb) {
+          updateSyncUi();
+          return;
+        }
+        const { data } = await sb.auth.getSession();
+        currentUser = data.session?.user ?? null;
+        updateSyncUi();
+
+        sb.auth.onAuthStateChange((_event, session) => {
+          currentUser = session?.user ?? null;
+          updateSyncUi();
+          if (currentUser) {
+            syncWithCloud(true);
+          }
+        });
+      }
+
+      async function sendMagicLink() {
+        const input = document.getElementById('authEmailInput');
+        const feedback = document.getElementById('authFeedback');
+        const email = input.value.trim();
+        if (!sb) {
+          feedback.textContent = 'Set SUPABASE_PUBLISHABLE_KEY in index.html first.';
+          return;
+        }
+        if (!email) {
+          feedback.textContent = 'Enter your email address.';
+          return;
+        }
+        feedback.textContent = 'Sending magic link…';
+        const { error } = await sb.auth.signInWithOtp({
+          email,
+          options: { emailRedirectTo: window.location.origin + window.location.pathname }
+        });
+        feedback.textContent = error
+          ? `Error: ${error.message}`
+          : 'Check your inbox and tap the sign-in link to return here.';
+      }
+
+      async function signOut() {
+        if (!sb) return;
+        await sb.auth.signOut();
+        currentUser = null;
+        updateSyncUi();
+        showToast('Signed out');
+      }
+
+      function mergeByUpdatedAt(localItems, remoteItems, normalizer) {
+        const map = new Map();
+        for (const item of localItems) {
+          map.set(item.id, item);
+        }
+        for (const raw of remoteItems) {
+          const remote = normalizer(raw);
+          const local = map.get(remote.id);
+          if (!local || toMs(remote.updatedAt) >= toMs(local.updatedAt)) {
+            map.set(remote.id, remote);
+          }
+        }
+        return Array.from(map.values());
+      }
+
+      async function syncWithCloud(silent = false) {
+        if (!sb || !currentUser || isSyncing) return;
+        isSyncing = true;
+        updateSyncUi();
+
+        try {
+          const uid = currentUser.id;
+
+          // 1. Push local folders & loops (upsert by id)
+          const folderRows = STATE.folders.map((f) => ({
+            id: f.id,
+            user_id: uid,
+            name: f.name,
+            created_at: f.createdAt || nowIso(),
+            updated_at: f.updatedAt || nowIso()
+          }));
+          if (folderRows.length > 0) {
+            const { error } = await sb.from('folders').upsert(folderRows, { onConflict: 'id' });
+            if (error) throw error;
+          }
+
+          const loopRows = STATE.loops.map((l) => ({
+            id: l.id,
+            user_id: uid,
+            title: l.title,
+            importance: Math.min(5, Math.max(1, Number(l.importance) || 3)),
+            progress: Math.min(100, Math.max(0, Number(l.progress) || 0)),
+            folder_id: l.folderId || null,
+            archived: Boolean(l.archived),
+            created_at: l.createdAt || nowIso(),
+            updated_at: l.updatedAt || nowIso()
+          }));
+          if (loopRows.length > 0) {
+            const { error } = await sb.from('loops').upsert(loopRows, { onConflict: 'id' });
+            if (error) throw error;
+          }
+
+          // 2. Pull latest remote rows
+          const [foldersRes, loopsRes] = await Promise.all([
+            sb.from('folders').select('*').eq('user_id', uid),
+            sb.from('loops').select('*').eq('user_id', uid)
+          ]);
+          if (foldersRes.error) throw foldersRes.error;
+          if (loopsRes.error) throw loopsRes.error;
+
+          // 3. Merge by newest updated_at
+          STATE.folders = mergeByUpdatedAt(STATE.folders, foldersRes.data || [], (r) => ({
+            id: r.id,
+            name: r.name,
+            createdAt: r.created_at || nowIso(),
+            updatedAt: r.updated_at || r.created_at || nowIso()
+          }));
+
+          STATE.loops = mergeByUpdatedAt(STATE.loops, loopsRes.data || [], (r) => ({
+            id: r.id,
+            title: r.title,
+            importance: Math.min(5, Math.max(1, Number(r.importance) || 3)),
+            progress: Math.min(100, Math.max(0, Number(r.progress) || 0)),
+            folderId: r.folder_id || null,
+            archived: Boolean(r.archived),
+            createdAt: r.created_at || nowIso(),
+            updatedAt: r.updated_at || r.created_at || nowIso()
+          }));
+
+          saveState();
+          localStorage.setItem(LAST_SYNC_KEY, nowIso());
+          renderAll();
+          if (!silent) showToast('Synced with cloud');
+        } catch (err) {
+          console.error('Sync failed:', err);
+          if (!silent) showToast(`Sync error: ${err.message || 'Check connection'}`);
+        } finally {
+          isSyncing = false;
+          updateSyncUi();
+        }
+      }
+
+      async function mintAgentToken() {
+        if (!sb || !currentUser) return;
+        const { data } = await sb.auth.getSession();
+        const accessToken = data.session?.access_token;
+        if (!accessToken) {
+          showToast('Session expired—sign in again');
+          return;
+        }
+
+        const labelInput = document.getElementById('tokenLabelInput');
+        const label = (labelInput.value || 'Agent').trim();
+        const btn = document.getElementById('btnMintToken');
+        btn.disabled = true;
+        btn.textContent = 'Generating…';
+
+        try {
+          const res = await fetch(`${API_BASE}/tokens`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${accessToken}`
+            },
+            body: JSON.stringify({ label })
+          });
+          const payload = await res.json();
+          if (!res.ok) throw new Error(payload.error || 'Failed to generate key');
+
+          document.getElementById('mintedTokenValue').textContent = payload.token;
+          document.getElementById('mintedTokenBox').classList.remove('hidden');
+          showToast('Agent token created');
+        } catch (err) {
+          showToast(err.message || 'Could not create token');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Generate Key';
         }
       }
 
@@ -660,11 +981,7 @@
 
       function initTheme() {
         let saved = null;
-        try {
-          saved = localStorage.getItem(THEME_KEY);
-        } catch (err) {
-          // Ignore storage access errors
-        }
+        try { saved = localStorage.getItem(THEME_KEY); } catch {}
         applyTheme(saved === 'dark' ? 'dark' : 'light');
       }
 
@@ -672,11 +989,7 @@
         const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
         const next = isDark ? 'light' : 'dark';
         applyTheme(next);
-        try {
-          localStorage.setItem(THEME_KEY, next);
-        } catch (err) {
-          // Ignore storage access errors
-        }
+        try { localStorage.setItem(THEME_KEY, next); } catch {}
       }
 
       // =====================================================================
@@ -948,6 +1261,7 @@
           const folder = STATE.folders.find((f) => f.id === folderId);
           if (folder) {
             draggedLoop.folderId = folderId;
+            draggedLoop.updatedAt = nowIso();
             saveState();
             renderAll();
             showToast(`Moved to "${folder.name}"`);
@@ -956,10 +1270,13 @@
           const otherLoopId = targetEl.dataset.loopId;
           const otherLoop = STATE.loops.find((l) => l.id === otherLoopId);
           if (otherLoop && otherLoop.id !== draggedLoop.id) {
-            const newFolder = { id: generateId('fld'), name: 'New Folder' };
+            const ts = nowIso();
+            const newFolder = { id: generateId('fld'), name: 'New Folder', createdAt: ts, updatedAt: ts };
             STATE.folders.push(newFolder);
             otherLoop.folderId = newFolder.id;
+            otherLoop.updatedAt = ts;
             draggedLoop.folderId = newFolder.id;
+            draggedLoop.updatedAt = ts;
             saveState();
             renderAll();
             openFolderModal('rename', newFolder.id);
@@ -1039,6 +1356,7 @@
         }
         const progress = Number(document.getElementById('loopProgressSlider').value) || 0;
         const folderId = document.getElementById('loopFolderSelect').value || null;
+        const ts = nowIso();
 
         if (editingLoopId) {
           const loop = STATE.loops.find((l) => l.id === editingLoopId);
@@ -1046,6 +1364,7 @@
           loop.title = title;
           loop.importance = editingLoopImportance;
           loop.folderId = folderId;
+          loop.updatedAt = ts;
 
           if (progress >= 100) {
             closeLoopModal();
@@ -1065,7 +1384,8 @@
             progress: Math.min(95, progress),
             archived: false,
             folderId,
-            createdAt: new Date().toISOString()
+            createdAt: ts,
+            updatedAt: ts
           });
           saveState();
           closeLoopModal();
@@ -1082,6 +1402,7 @@
         setTimeout(() => {
           loop.progress = 100;
           loop.archived = true;
+          loop.updatedAt = nowIso();
           saveState();
           renderAll();
           showToast(`Closed "${loop.title}"`, () => {
@@ -1090,6 +1411,7 @@
             if (target) {
               target.archived = false;
               target.progress = Math.min(95, lastClosedLoopSnapshot.prevProgress);
+              target.updatedAt = nowIso();
               saveState();
               renderAll();
             }
@@ -1129,11 +1451,15 @@
           showToast('Please enter a folder name');
           return;
         }
+        const ts = nowIso();
         if (folderModalMode === 'rename' && renamingFolderId) {
           const folder = STATE.folders.find((f) => f.id === renamingFolderId);
-          if (folder) folder.name = name;
+          if (folder) {
+            folder.name = name;
+            folder.updatedAt = ts;
+          }
         } else {
-          STATE.folders.push({ id: generateId('fld'), name });
+          STATE.folders.push({ id: generateId('fld'), name, createdAt: ts, updatedAt: ts });
         }
         saveState();
         closeFolderModal();
@@ -1143,8 +1469,12 @@
       function deleteActiveFolder() {
         if (!activeFolderId) return;
         const folder = STATE.folders.find((f) => f.id === activeFolderId);
+        const ts = nowIso();
         STATE.loops.forEach((l) => {
-          if (l.folderId === activeFolderId) l.folderId = null;
+          if (l.folderId === activeFolderId) {
+            l.folderId = null;
+            l.updatedAt = ts;
+          }
         });
         STATE.folders = STATE.folders.filter((f) => f.id !== activeFolderId);
         saveState();
@@ -1190,6 +1520,7 @@
             if (!loop) return;
             loop.archived = false;
             loop.progress = Math.min(loop.progress, 90);
+            loop.updatedAt = nowIso();
             saveState();
             renderArchiveModal();
             renderAll();
@@ -1224,12 +1555,13 @@
         reader.onload = () => {
           try {
             const data = JSON.parse(String(reader.result));
+            const ts = nowIso();
             if (Array.isArray(data)) {
-              STATE.loops = data;
+              STATE.loops = data.map((l) => ({ ...l, updatedAt: l.updatedAt || ts }));
               STATE.folders = [];
             } else if (data && Array.isArray(data.loops)) {
-              STATE.loops = data.loops;
-              STATE.folders = Array.isArray(data.folders) ? data.folders : [];
+              STATE.loops = data.loops.map((l) => ({ ...l, updatedAt: l.updatedAt || ts }));
+              STATE.folders = (Array.isArray(data.folders) ? data.folders : []).map((f) => ({ ...f, updatedAt: f.updatedAt || ts }));
             } else {
               showToast('Invalid JSON format');
               return;
@@ -1238,7 +1570,7 @@
             renderArchiveModal();
             renderAll();
             showToast('Backup imported');
-          } catch (err) {
+          } catch {
             showToast('Could not read JSON file');
           }
         };
@@ -1281,6 +1613,7 @@
             const transcript = (e.results[0] && e.results[0][0] && e.results[0][0].transcript || '').trim();
             if (transcript) {
               const title = transcript.charAt(0).toUpperCase() + transcript.slice(1);
+              const ts = nowIso();
               STATE.loops.unshift({
                 id: generateId('loop'),
                 title: title.slice(0, 80),
@@ -1288,7 +1621,8 @@
                 progress: 0,
                 archived: false,
                 folderId: activeFolderId || null,
-                createdAt: new Date().toISOString()
+                createdAt: ts,
+                updatedAt: ts
               });
               saveState();
               renderAll();
@@ -1307,7 +1641,7 @@
           };
 
           recognition.start();
-        } catch (err) {
+        } catch {
           isListening = false;
           micBtn.classList.remove('mic-listening');
           micLabel.textContent = 'Mic';
@@ -1322,6 +1656,28 @@
         document.getElementById('btnNewLoop').addEventListener('click', () => openLoopModal(null, null));
         document.getElementById('btnNewFolder').addEventListener('click', () => openFolderModal('create'));
         document.getElementById('btnMic').addEventListener('click', toggleVoiceCapture);
+
+        // Sync & Auth modal
+        document.getElementById('btnSyncModal').addEventListener('click', () => {
+          updateSyncUi();
+          document.getElementById('syncModal').classList.remove('hidden');
+        });
+        document.getElementById('btnCloseSyncModal').addEventListener('click', () => {
+          document.getElementById('syncModal').classList.add('hidden');
+        });
+        document.getElementById('btnSendMagicLink').addEventListener('click', sendMagicLink);
+        document.getElementById('btnSignOut').addEventListener('click', signOut);
+        document.getElementById('btnSyncNow').addEventListener('click', () => syncWithCloud(false));
+        document.getElementById('btnMintToken').addEventListener('click', mintAgentToken);
+        document.getElementById('btnCopyToken').addEventListener('click', async () => {
+          const val = document.getElementById('mintedTokenValue').textContent || '';
+          try {
+            await navigator.clipboard.writeText(val);
+            showToast('Agent key copied');
+          } catch {
+            showToast('Copy manually from the box');
+          }
+        });
 
         document.getElementById('btnArchive').addEventListener('click', () => {
           renderArchiveModal();
@@ -1374,12 +1730,19 @@
           if (file) importJson(file);
           e.target.value = '';
         });
+
+        if ('serviceWorker' in navigator) {
+          window.addEventListener('load', () => {
+            navigator.serviceWorker.register('./sw.js').catch(() => {});
+          });
+        }
       }
 
       initTheme();
       loadState();
       bindEvents();
       renderAll();
+      initAuth();
     })();
   </script>
 </body>

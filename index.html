@@ -106,6 +106,34 @@
       overflow: hidden;
     }
 
+    /* Targeted UI skin: neutral New Loop, green home Mic, subtle non-green modal Mic */
+    #btnNewLoop {
+      background-color: var(--surface);
+      border: 2px solid var(--border);
+      color: var(--ink);
+    }
+    #btnNewLoop:hover {
+      background-color: var(--surface-subtle);
+    }
+
+    #btnMic {
+      background-color: #15803D;
+      border-color: #166534;
+      color: #FFFFFF;
+    }
+    #btnMic:hover {
+      background-color: #166534;
+    }
+
+    #btnModalMic {
+      background-color: var(--surface-subtle);
+      border-color: var(--input-border);
+      color: var(--ink);
+    }
+    #btnModalMic:hover {
+      border-color: var(--accent);
+    }
+
     .loop-progress-path {
       transition: stroke-dashoffset 450ms cubic-bezier(0.22, 1, 0.36, 1), stroke 250ms ease;
     }
@@ -220,7 +248,7 @@
 
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <button id="btnNewLoop" type="button"
-          class="min-h-[44px] px-3 py-2 rounded-2xl bg-teal-700 hover:bg-teal-800 active:scale-[0.98] text-white font-semibold text-sm sm:text-base shadow-sm flex items-center justify-center gap-1.5 transition">
+          class="min-h-[44px] px-3 py-2 rounded-2xl active:scale-[0.98] font-semibold text-sm sm:text-base shadow-sm flex items-center justify-center gap-1.5 transition">
           <span class="text-lg leading-none font-bold">+</span>
           <span>New Loop</span>
         </button>
@@ -232,7 +260,7 @@
         </button>
 
         <button id="btnMic" type="button"
-          class="btn-ghost min-h-[44px] px-3 py-2 rounded-2xl active:scale-[0.98] border-2 font-semibold text-sm sm:text-base shadow-sm flex items-center justify-center gap-1.5 transition">
+          class="min-h-[44px] px-3 py-2 rounded-2xl active:scale-[0.98] border-2 font-semibold text-sm sm:text-base shadow-sm flex items-center justify-center gap-1.5 transition">
           <svg class="w-4 h-4 sm:w-5 sm:h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
             <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
@@ -405,8 +433,18 @@
 
       <div class="mt-3">
         <label for="loopTitleInput" class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wide">Loop Title</label>
-        <input id="loopTitleInput" type="text" maxlength="80" placeholder="e.g., Pay property tax"
-          class="surface-input w-full min-h-[48px] px-4 rounded-2xl border-2 focus:border-teal-600 focus:outline-none text-base font-medium" />
+        <div class="flex items-center gap-2">
+          <input id="loopTitleInput" type="text" maxlength="80" placeholder="e.g., Pay property tax"
+            class="surface-input flex-1 min-h-[48px] px-4 rounded-2xl border-2 focus:border-teal-600 focus:outline-none text-base font-medium" />
+          <button id="btnModalMic" type="button" aria-label="Dictate loop title"
+            class="min-h-[48px] min-w-[48px] rounded-2xl border-2 flex items-center justify-center shrink-0 transition active:scale-[0.97]">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" y1="19" x2="12" y2="22"/>
+            </svg>
+          </button>
+        </div>
       </div>
 
       <div class="mt-5">
@@ -907,7 +945,6 @@
         try {
           const uid = currentUser.id;
 
-          // 1. Propagate queued deletions first so deleted items do not resurrect on merge
           if (pendingDeletes.loops.length > 0) {
             const { error } = await sb
               .from('loops')
@@ -930,7 +967,6 @@
             savePendingDeletes();
           }
 
-          // 2. Pull cloud folders & loops
           const [foldersRes, loopsRes] = await Promise.all([
             sb.from('folders').select('*').eq('user_id', uid),
             sb.from('loops').select('*').eq('user_id', uid)
@@ -938,7 +974,6 @@
           if (foldersRes.error) throw foldersRes.error;
           if (loopsRes.error) throw loopsRes.error;
 
-          // 3. Merge local + cloud by updatedAt
           STATE.folders = mergeByUpdatedAt(STATE.folders, foldersRes.data || [], (r) => ({
             id: r.id,
             name: r.name,
@@ -957,7 +992,6 @@
             updatedAt: r.updated_at || r.created_at || nowIso()
           }));
 
-          // 4. Push merged folders & loops up
           const folderRows = STATE.folders.map((f) => ({
             id: f.id,
             user_id: uid,
@@ -1405,6 +1439,7 @@
       }
 
       function closeLoopModal() {
+        stopVoiceCapture();
         editingLoopId = null;
         document.getElementById('loopModal').classList.add('hidden');
       }
@@ -1640,20 +1675,40 @@
       }
 
       let recognition = null;
-      let isListening = false;
+      let activeVoiceMode = null; // 'home' | 'modal' | null
 
-      function toggleVoiceCapture() {
-        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      function resetVoiceUi() {
         const micBtn = document.getElementById('btnMic');
         const micLabel = document.getElementById('btnMicLabel');
+        const modalMicBtn = document.getElementById('btnModalMic');
+        if (micBtn) micBtn.classList.remove('mic-listening');
+        if (micLabel) micLabel.textContent = 'Mic';
+        if (modalMicBtn) modalMicBtn.classList.remove('mic-listening');
+        activeVoiceMode = null;
+      }
+
+      function stopVoiceCapture() {
+        if (recognition) {
+          try { recognition.stop(); } catch {}
+          recognition = null;
+        }
+        resetVoiceUi();
+      }
+
+      function toggleVoiceCapture(mode = 'home') {
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!SpeechRecognition) {
           showToast('Voice input not supported in this browser');
           return;
         }
 
-        if (isListening && recognition) {
-          recognition.stop();
+        if (activeVoiceMode === mode && recognition) {
+          stopVoiceCapture();
           return;
+        }
+
+        if (recognition) {
+          stopVoiceCapture();
         }
 
         try {
@@ -1661,48 +1716,61 @@
           recognition.lang = navigator.language || 'en-IN';
           recognition.interimResults = false;
           recognition.maxAlternatives = 1;
+          activeVoiceMode = mode;
 
           recognition.onstart = () => {
-            isListening = true;
-            micBtn.classList.add('mic-listening');
-            micLabel.textContent = 'Stop';
+            if (mode === 'modal') {
+              document.getElementById('btnModalMic')?.classList.add('mic-listening');
+            } else {
+              document.getElementById('btnMic')?.classList.add('mic-listening');
+              const micLabel = document.getElementById('btnMicLabel');
+              if (micLabel) micLabel.textContent = 'Stop';
+            }
           };
 
           recognition.onresult = (e) => {
-            const transcript = (e.results[0] && e.results[0][0] && e.results[0][0].transcript || '').trim();
-            if (transcript) {
-              const title = transcript.charAt(0).toUpperCase() + transcript.slice(1);
-              const ts = nowIso();
-              const newId = generateId();
-              clearQueuedDelete('loops', newId);
-              STATE.loops.unshift({
-                id: newId,
-                title: title.slice(0, 80),
-                importance: 3,
-                progress: 0,
-                archived: false,
-                folderId: activeFolderId || null,
-                createdAt: ts,
-                updatedAt: ts
-              });
-              saveState();
-              renderAll();
-              showToast(`Added "${title}"`);
+            const raw = (e.results[0] && e.results[0][0] && e.results[0][0].transcript || '').trim();
+            if (!raw) return;
+            const title = (raw.charAt(0).toUpperCase() + raw.slice(1)).slice(0, 80);
+
+            if (mode === 'modal') {
+              const titleInput = document.getElementById('loopTitleInput');
+              if (titleInput) {
+                titleInput.value = title;
+                titleInput.dispatchEvent(new Event('input', { bubbles: true }));
+                titleInput.focus();
+              }
+              showToast('Dictated into title');
+              return;
             }
+
+            const ts = nowIso();
+            const newId = generateId();
+            clearQueuedDelete('loops', newId);
+            STATE.loops.unshift({
+              id: newId,
+              title,
+              importance: 3,
+              progress: 0,
+              archived: false,
+              folderId: activeFolderId || null,
+              createdAt: ts,
+              updatedAt: ts
+            });
+            saveState();
+            renderAll();
+            showToast(`Added "${title}"`);
           };
 
           recognition.onerror = () => showToast('Voice capture failed');
           recognition.onend = () => {
-            isListening = false;
-            micBtn.classList.remove('mic-listening');
-            micLabel.textContent = 'Mic';
+            recognition = null;
+            resetVoiceUi();
           };
 
           recognition.start();
         } catch {
-          isListening = false;
-          micBtn.classList.remove('mic-listening');
-          micLabel.textContent = 'Mic';
+          stopVoiceCapture();
         }
       }
 
@@ -1710,7 +1778,8 @@
         document.getElementById('btnThemeToggle').addEventListener('click', toggleTheme);
         document.getElementById('btnNewLoop').addEventListener('click', () => openLoopModal(null, null));
         document.getElementById('btnNewFolder').addEventListener('click', () => openFolderModal('create'));
-        document.getElementById('btnMic').addEventListener('click', toggleVoiceCapture);
+        document.getElementById('btnMic').addEventListener('click', () => toggleVoiceCapture('home'));
+        document.getElementById('btnModalMic').addEventListener('click', () => toggleVoiceCapture('modal'));
 
         document.getElementById('btnSyncModal').addEventListener('click', () => {
           updateSyncUi();

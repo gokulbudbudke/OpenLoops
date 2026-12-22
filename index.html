@@ -246,34 +246,47 @@
         </div>
       </div>
 
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        <button id="btnNewLoop" type="button"
-          class="min-h-[44px] px-3 py-2 rounded-2xl active:scale-[0.98] font-semibold text-sm sm:text-base shadow-sm flex items-center justify-center gap-1.5 transition">
-          <span class="text-lg leading-none font-bold">+</span>
-          <span>New Loop</span>
-        </button>
+      <!-- 3-Column Header Cluster: [New Loop / Folder] [Mic] [Sort / Archive] -->
+      <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+        <!-- Left: Creation -->
+        <div class="flex flex-col gap-2 min-w-0">
+          <button id="btnNewLoop" type="button"
+            class="min-h-[44px] px-2.5 py-2 rounded-2xl active:scale-[0.98] font-semibold text-xs sm:text-sm shadow-sm flex items-center justify-center gap-1 truncate transition">
+            <span class="text-base leading-none font-bold">+</span>
+            <span>New Loop</span>
+          </button>
 
-        <button id="btnNewFolder" type="button"
-          class="btn-ghost min-h-[44px] px-3 py-2 rounded-2xl active:scale-[0.98] border-2 font-semibold text-sm sm:text-base shadow-sm flex items-center justify-center gap-1.5 transition">
-          <span class="text-lg leading-none font-bold">+</span>
-          <span>Folder</span>
-        </button>
+          <button id="btnNewFolder" type="button"
+            class="btn-ghost min-h-[44px] px-2.5 py-2 rounded-2xl active:scale-[0.98] border-2 font-semibold text-xs sm:text-sm shadow-sm flex items-center justify-center gap-1 truncate transition">
+            <span class="text-base leading-none font-bold">+</span>
+            <span>Folder</span>
+          </button>
+        </div>
 
-        <button id="btnMic" type="button"
-          class="min-h-[44px] px-3 py-2 rounded-2xl active:scale-[0.98] border-2 font-semibold text-sm sm:text-base shadow-sm flex items-center justify-center gap-1.5 transition">
-          <svg class="w-4 h-4 sm:w-5 sm:h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <!-- Center: Hero Mic -->
+        <button id="btnMic" type="button" aria-label="Voice capture"
+          class="w-[72px] h-[72px] rounded-full border-2 shadow-md flex flex-col items-center justify-center gap-0.5 shrink-0 active:scale-95 transition">
+          <svg class="w-6 h-6 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
             <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
             <line x1="12" y1="19" x2="12" y2="22"/>
           </svg>
-          <span id="btnMicLabel">Mic</span>
+          <span id="btnMicLabel" class="text-[11px] font-bold leading-none">Mic</span>
         </button>
 
-        <button id="btnArchive" type="button"
-          class="btn-ghost min-h-[44px] px-3 py-2 rounded-2xl active:scale-[0.98] border-2 font-semibold text-sm sm:text-base shadow-sm flex items-center justify-center gap-1.5 transition">
-          <span>Archive</span>
-          <span id="archiveCountBadge" class="surface-subtle inline-flex items-center justify-center min-w-[22px] h-5 px-1.5 rounded-full text-xs font-bold border">0</span>
-        </button>
+        <!-- Right: Sort & Archive -->
+        <div class="flex flex-col gap-2 min-w-0">
+          <button id="btnSort" type="button" aria-label="Cycle sort order"
+            class="btn-ghost min-h-[44px] px-2.5 py-2 rounded-2xl active:scale-[0.98] border-2 font-semibold text-xs sm:text-sm shadow-sm flex items-center justify-center gap-1 truncate transition">
+            <span id="btnSortLabel">Sort: Imp.</span>
+          </button>
+
+          <button id="btnArchive" type="button"
+            class="btn-ghost min-h-[44px] px-2.5 py-2 rounded-2xl active:scale-[0.98] border-2 font-semibold text-xs sm:text-sm shadow-sm flex items-center justify-center gap-1 truncate transition">
+            <span>Archive</span>
+            <span id="archiveCountBadge" class="surface-subtle inline-flex items-center justify-center min-w-[20px] h-5 px-1 rounded-full text-[11px] font-bold border">0</span>
+          </button>
+        </div>
       </div>
     </header>
 
@@ -556,6 +569,15 @@
       const THEME_KEY = 'open_loops_theme';
       const LAST_SYNC_KEY = 'open_loops_last_sync';
       const AGENT_UI_KEY = 'ol_show_agent_api';
+      const SORT_KEY = 'open_loops_sort_v1';
+      const SORT_MODES = [
+        { id: 'importance', label: 'Sort: Imp.' },
+        { id: 'recent', label: 'Sort: New' },
+        { id: 'progress_asc', label: 'Sort: % ↑' },
+        { id: 'progress_desc', label: 'Sort: % ↓' }
+      ];
+      let currentSortMode = 'importance';
+
       const RACETRACK_PATH = 'M 110 14 L 58 14 A 34 34 0 0 0 58 82 L 162 82 A 34 34 0 0 0 162 14 Z';
       const RACETRACK_LENGTH = 422;
       const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -588,6 +610,48 @@
         4: '#fb923c',
         5: '#ea580c'
       };
+
+      function initSort() {
+        try {
+          const saved = localStorage.getItem(SORT_KEY);
+          if (SORT_MODES.some((m) => m.id === saved)) currentSortMode = saved;
+        } catch {}
+        updateSortLabel();
+      }
+
+      function updateSortLabel() {
+        const mode = SORT_MODES.find((m) => m.id === currentSortMode) || SORT_MODES[0];
+        const labelEl = document.getElementById('btnSortLabel');
+        if (labelEl) labelEl.textContent = mode.label;
+      }
+
+      function cycleSortMode() {
+        const idx = SORT_MODES.findIndex((m) => m.id === currentSortMode);
+        const next = SORT_MODES[(idx + 1) % SORT_MODES.length];
+        currentSortMode = next.id;
+        try { localStorage.setItem(SORT_KEY, currentSortMode); } catch {}
+        updateSortLabel();
+        renderAll();
+      }
+
+      function sortLoops(loops) {
+        return [...loops].sort((a, b) => {
+          if (currentSortMode === 'recent') {
+            return toMs(b.createdAt) - toMs(a.createdAt);
+          }
+          if (currentSortMode === 'progress_asc') {
+            return (Number(a.progress) || 0) - (Number(b.progress) || 0)
+              || (Number(b.importance) || 0) - (Number(a.importance) || 0);
+          }
+          if (currentSortMode === 'progress_desc') {
+            return (Number(b.progress) || 0) - (Number(a.progress) || 0)
+              || (Number(b.importance) || 0) - (Number(a.importance) || 0);
+          }
+          // Default: importance (high -> low), tie-broken by newest
+          return (Number(b.importance) || 0) - (Number(a.importance) || 0)
+            || toMs(b.createdAt) - toMs(a.createdAt);
+        });
+      }
 
       function generateId() {
         if (window.crypto && typeof window.crypto.randomUUID === 'function') {
@@ -995,7 +1059,6 @@
         try {
           const uid = currentUser.id;
 
-          // Apply any legacy pending-delete IDs as tombstones if not already marked
           for (const id of pendingDeletes.loops) {
             const existing = STATE.loops.find((l) => l.id === id);
             if (!existing || !existing.deletedAt) {
@@ -1238,9 +1301,11 @@
         const homeGrid = document.getElementById('homeGrid');
         const emptyState = document.getElementById('emptyState');
 
-        const standaloneLoops = openLoops.filter((l) => !l.folderId || !activeFolders.some((f) => f.id === l.folderId));
+        const standaloneLoops = sortLoops(
+          openLoops.filter((l) => !l.folderId || !activeFolders.some((f) => f.id === l.folderId))
+        );
         const folderCardsHtml = activeFolders.map((folder) => {
-          const inFolder = openLoops.filter((l) => l.folderId === folder.id);
+          const inFolder = sortLoops(openLoops.filter((l) => l.folderId === folder.id));
           return buildFolderTileHtml(folder, inFolder);
         }).join('');
         const standaloneHtml = standaloneLoops.map(buildLoopCardHtml).join('');
@@ -1269,7 +1334,9 @@
           return;
         }
 
-        const inFolder = STATE.loops.filter((l) => !isDeleted(l) && !l.archived && l.folderId === folder.id);
+        const inFolder = sortLoops(
+          STATE.loops.filter((l) => !isDeleted(l) && !l.archived && l.folderId === folder.id)
+        );
         document.getElementById('folderOverlayTitle').textContent = folder.name;
         document.getElementById('folderOverlayCount').textContent =
           `${inFolder.length} ${inFolder.length === 1 ? 'loop' : 'loops'}`;
@@ -1830,6 +1897,7 @@
         document.getElementById('btnThemeToggle').addEventListener('click', toggleTheme);
         document.getElementById('btnNewLoop').addEventListener('click', () => openLoopModal(null, null));
         document.getElementById('btnNewFolder').addEventListener('click', () => openFolderModal('create'));
+        document.getElementById('btnSort').addEventListener('click', cycleSortMode);
         document.getElementById('btnMic').addEventListener('click', () => toggleVoiceCapture('home'));
         document.getElementById('btnModalMic').addEventListener('click', () => toggleVoiceCapture('modal'));
 
@@ -1925,6 +1993,7 @@
       }
 
       initTheme();
+      initSort();
       loadPendingDeletes();
       loadState();
       bindEvents();
